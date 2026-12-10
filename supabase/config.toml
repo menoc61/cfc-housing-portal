@@ -18,6 +18,13 @@ port = 54321
 schemas = ["public", "ref", "graphql_public"]
 extra_search_path = ["public", "extensions"]
 max_rows = 1000
+cors_allowed_origins = [
+  "http://localhost:3000",
+  "http://127.0.0.1:3000",
+  "http://localhost:3003",
+  "http://127.0.0.1:3003",
+  "http://192.168.1.100:3000" # Ajoutez votre IP locale ici
+]
 
 [db]
 port = 54322
@@ -33,6 +40,16 @@ api_url = "http://127.0.0.1"
 enabled = true
 port = 54324
 
+[auth.email.smtp]
+enabled = true
+host = "env(SMTP_HOST)"
+port = "env(SMTP_PORT)" # ou une valeur numérique fixe si le port ne change pas
+user = "env(SMTP_USER)"
+pass = "env(SMTP_PASSWORD)"
+admin_email = "env(SMTP_ADMIN_EMAIL)"
+sender_name = "CFC Habitat"
+
+
 [storage]
 enabled = true
 file_size_limit = "20MiB"
@@ -43,6 +60,8 @@ site_url = "http://localhost:3000"
 additional_redirect_urls = [
   "http://localhost:3000/login/reset-password",
   "http://localhost:3000/auth/callback",
+  "http://localhost:3003/login/reset-password",
+  "http://localhost:3003/auth/callback",
 ]
 jwt_expiry = 3600
 enable_refresh_token_rotation = true

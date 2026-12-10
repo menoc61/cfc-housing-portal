@@ -5,6 +5,7 @@ import { OperationalDossierDetail } from "@/components/portail-cfc/operational-d
 import { getServerProfile } from "@/server/auth/profile";
 import { getRegionalManagersForDossier } from "@/server/queries/regional-managers";
 import { getOperationalDossiers, isDossierAssignedToActor } from "@/server/queries/operational-dossiers";
+import { createServerSupabaseClient } from "@/server/supabase/server";
 
 export default async function OperationalDossierPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -21,8 +22,15 @@ export default async function OperationalDossierPage({ params }: { params: Promi
   const dossier = result.dossiers[0];
   if (!dossier) notFound();
 
-  const [isAssignedManager, managerRoster] = await Promise.all([
+  const [isAssignedManager, hasTransferredAccess, managerRoster] = await Promise.all([
     profile?.role === "GESTIONNAIRE" ? isDossierAssignedToActor(id, profile.actorId) : Promise.resolve(false),
+    profile && hasCapability(profile.role, "dossier:read", profile.capabilities)
+      ? (async () => {
+          const supabase = await createServerSupabaseClient();
+          const { data } = await supabase.rpc("has_active_dossier_transfer", { p_dossier_id: id });
+          return data === true;
+        })()
+      : Promise.resolve(false),
     profile?.role === "ADMIN" && hasCapability(profile.role, "admin:users", profile.capabilities)
       ? getRegionalManagersForDossier(id)
       : Promise.resolve(null),
@@ -37,7 +45,7 @@ export default async function OperationalDossierPage({ params }: { params: Promi
     <OperationalDossierDetail
       dossier={dossier}
       events={result.events ?? []}
-      canOpenAssignedManagerProfile={isAssignedManager}
+      canOpenAssignedManagerProfile={isAssignedManager || hasTransferredAccess}
       assignmentControl={assignmentControl}
     />
   );

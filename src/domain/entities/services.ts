@@ -148,6 +148,10 @@ export type ChecklistItem = {
   stageLabel: string;
   status: ChecklistStatus;
   uploadedAt: string | null;
+  /** Motif de revue ou de rejet communiqué par le gestionnaire. */
+  statusNote?: string | null;
+  fileName?: string | null;
+  mimeType?: string | null;
 };
 
 /**
@@ -159,9 +163,11 @@ export type ChecklistItem = {
 export function checklistStatusFor(raw: string | null | undefined): ChecklistStatus {
   switch (raw) {
     case "verified":
+    case "validated":
     case "Validé":
       return "verified";
     case "in_review":
+    case "under_review":
     case "En cours":
       return "in_review";
     case "uploaded":

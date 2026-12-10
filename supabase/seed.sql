@@ -341,6 +341,7 @@ insert into ref.document_nature (code, label, description, requires_issuer_check
   ('PATRIMOINE', 'Patrimoine',          'Déclaration de patrimoine, titres et biens détenus.',                      false, false, true,  4),
   ('FONCIER',    'Foncier',             'Titre foncier, certificat de propriété, documents cadastraux.',           true,  true,  true,  5),
   ('TECHNIQUE',  'Technique',           'Études et devis d''œuvre : BET, plans, permis de bâtir.',                 true,  false, true,  6),
+  ('VISITE_CHANTIER', 'rapport de visite', 'Rapports, procès-verbaux et pièces justificatives liés aux visites de chantier.', true, false, true, 10),
   ('GARANTIE',   'Garantie',            'Conventions notariées, hypothèques, polices d''assurance.',                true,  true,  true,  7),
   ('MANDAT',     'Mandat',              'Procurations, mandats limités et attestations de conformité.',             true,  true,  true,  8),
   ('CONFORMITE', 'Conformité',          'Attestations de conformité banker et documents d''état pour non-résidents.',  true,  true,  true,  9)
@@ -375,6 +376,10 @@ insert into ref.document_type (
   ('PROPERTY_CERTIFICATE',   'FONCIER',    'Certificat de propriété foncière',      'Service domanial',                  'CM', 3,   30, array['application/pdf','image/jpeg','image/png']::text[], 20971520, 1, 1, true,  true,  false, date '2026-11-19'),
   ('BET_DQE',                'TECHNIQUE',  'Devis Quantitatif Estimatif (BET)',      'Bureau d''études agréé',            'CM', 6,   30, array['application/pdf','image/jpeg','image/png']::text[], 20971520, 1, 1, true,  true,  false, date '2026-11-19'),
   ('SITE_REPORT',            'TECHNIQUE',  'Rapport de visite de chantier',          'Bureau d''études agréé',            'CM', 6,   30, array['application/pdf','image/jpeg','image/png']::text[], 20971520, 1, 1, true,  true,  false, date '2026-11-19'),
+  ('RAPPORT_VISITE',         'VISITE_CHANTIER', 'rapport de visite',                 'CFC / Gestionnaire du dossier',     'CM', null, null, array['application/pdf','image/jpeg','image/png']::text[], 20971520, 1, 1, true, true, false, date '2026-12-02'),
+  ('PV_VALEUR_DISPONIBLE',   'VISITE_CHANTIER', 'PV de valeur disponible',           'CFC / Gestionnaire du dossier',     'CM', null, null, array['application/pdf','image/jpeg','image/png']::text[], 20971520, 1, 1, true, true, false, date '2026-12-02'),
+  ('FACTURES_VISITE',        'VISITE_CHANTIER', 'factures',                          'CFC / Gestionnaire du dossier',     'CM', null, null, array['application/pdf','image/jpeg','image/png']::text[], 20971520, 1, 1, true, false, false, date '2026-12-02'),
+  ('AUTRE_PV_VISITE',        'VISITE_CHANTIER', 'autre_PV',                          'CFC / Gestionnaire du dossier',     'CM', null, null, array['application/pdf','image/jpeg','image/png']::text[], 20971520, 1, 1, true, true, false, date '2026-12-02'),
   ('BUILD_PERMIT',           'TECHNIQUE',  'Permis de bâtir / certificat d''urbanisme','Mairie, Communauté urbaine',     'CM', 12,  60, array['application/pdf','image/jpeg','image/png']::text[], 20971520, 1, 1, true,  true,  false, date '2026-11-19'),
   ('MORTGAGE_CONVENTION',    'GARANTIE',   'Convention hypothécaire',               'Notaire',                           'CM', null, null, array['application/pdf']::text[], 20971520, 1, 1, true,  true,  false, date '2026-11-19'),
   ('LIFE_DISABILITY_INSURANCE','GARANTIE', 'Attestation d''assurance vie-invalidité','Compagnie d''assurance agréée',      'CM', 12,  60, array['application/pdf','image/jpeg','image/png']::text[], 10485760, 1, 1, true,  true,  false, date '2026-11-19'),
@@ -460,13 +465,12 @@ on conflict (code) do update
 
 insert into ref.product_rate (product_code, rate_code, label, annual_rate, duration_years, savings_rate, valid_from) values
   ('PFC_ORD_15',    'TAUX_BONIFIE',  'Taux bonifié',  5.25, 15, 3.50, date '2026-11-19'),
-  ('PFC_ORD_15',    'TAUX_STANDARD', 'Taux standard', 5.75, 15, 3.50, date '2026-11-19'),
   ('PFC_ORD_20',    'TAUX_BONIFIE',  'Taux bonifié',  5.50, 20, 3.50, date '2026-11-19'),
-  ('PFC_ORD_20',    'TAUX_STANDARD', 'Taux standard', 6.00, 20, 3.50, date '2026-11-19'),
   ('PFC_PROMO_15',  'TAUX_STANDARD', 'Taux standard', 6.25, 15, 3.00, date '2026-11-19'),
   ('PFC_LOT_10',    'TAUX_STANDARD', 'Taux standard', 6.00, 10, 3.50, date '2026-11-19'),
   ('PFC_SOLIDAIRE', 'TAUX_SOLIDAIRE','Taux solidaire',5.00, 15, 4.00, date '2026-11-19')
-on conflict (product_code, rate_code, coalesce(duration_years, -1)) where deleted_at is null and valid_to is null
+on conflict (product_code, rate_code, duration_years, valid_from) 
+where deleted_at is null and valid_to is null
 do update set
   label = excluded.label,
   annual_rate = excluded.annual_rate,

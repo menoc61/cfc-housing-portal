@@ -73,6 +73,7 @@ export function DucUploadDialog({
   const { currentUser } = useAuth();
 
   const [docTypeCode, setDocTypeCode] = React.useState("");
+  const [natureCode, setNatureCode] = React.useState("");
   const [dossierId, setDossierId] = React.useState<string | null>(null);
   const [documentTypes, setDocumentTypes] = React.useState<DocumentTypeOption[]>([]);
   const [error, setError] = React.useState<UploadErrorPayload | null>(null);
@@ -107,7 +108,8 @@ export function DucUploadDialog({
       setLoading(false);
       if (types.ok) {
         setDocumentTypes(types.data);
-        setDocTypeCode((current) => current || (types.data[0]?.code ?? ""));
+        setNatureCode(types.data[0]?.natureCode ?? "");
+        setDocTypeCode(types.data[0]?.code ?? "");
       } else {
         setError(types.error);
       }
@@ -121,6 +123,8 @@ export function DucUploadDialog({
   if (!client) return null;
 
   const selectedType = documentTypes.find((type) => type.code === docTypeCode);
+  const natures = [...new Map(documentTypes.map((type) => [type.natureCode ?? "AUTRE", { code: type.natureCode ?? "AUTRE", label: type.natureLabel ?? type.natureCode ?? "Autre" }])).values()];
+  const typesInNature = documentTypes.filter((type) => type.natureCode === natureCode);
   const folderId = selectedType?.chemiseCode ?? "C1";
 
   const handleUploaded = (document: UploadedDocument) => {
@@ -185,25 +189,32 @@ export function DucUploadDialog({
         <div className="p-6 space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <label htmlFor="duc-upload-doc-type" className="text-xs font-semibold text-foreground">
+              <label htmlFor="duc-upload-doc-nature" className="text-xs font-semibold text-foreground">
                 Nature de la Pièce *
               </label>
               <select
-                id="duc-upload-doc-type"
-                value={docTypeCode}
-                onChange={(e) => setDocTypeCode(e.target.value)}
+                id="duc-upload-doc-nature"
+                value={natureCode}
+                onChange={(e) => {
+                  const nextNature = e.target.value;
+                  setNatureCode(nextNature);
+                  setDocTypeCode(documentTypes.find((type) => type.natureCode === nextNature)?.code ?? "");
+                }}
                 disabled={loading || documentTypes.length === 0}
                 className="h-8 w-full rounded-md border bg-background px-2.5 text-xs text-foreground outline-none focus:ring-1 focus:ring-ring"
               >
                 {documentTypes.length === 0 ? (
                   <option value="">Référentiel indisponible</option>
                 ) : (
-                  documentTypes.map((type) => (
-                    <option key={type.code} value={type.code}>
-                      {type.label}
-                    </option>
-                  ))
+                  natures.map((nature) => <option key={nature.code} value={nature.code}>{nature.label}</option>)
                 )}
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="duc-upload-doc-type" className="text-xs font-semibold text-foreground">Type de document *</label>
+              <select id="duc-upload-doc-type" value={docTypeCode} onChange={(e) => setDocTypeCode(e.target.value)} disabled={loading || typesInNature.length === 0} className="h-8 w-full rounded-md border bg-background px-2.5 text-xs text-foreground outline-none focus:ring-1 focus:ring-ring">
+                {typesInNature.length === 0 ? <option value="">Aucun type autorisé</option> : typesInNature.map((type) => <option key={type.code} value={type.code}>{type.label}</option>)}
               </select>
             </div>
 
@@ -253,6 +264,7 @@ export function DucUploadDialog({
               docTypeCode={docTypeCode}
               chemiseCode={selectedType?.chemiseCode ?? "C1"}
               onUploaded={handleUploaded}
+              disabled={loading || !selectedType}
               label="Déposer la pièce au dossier"
               hint={
                 selectedType

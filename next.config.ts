@@ -31,6 +31,16 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   /**
+   * Génère un bundle autonome dans `.next/standalone` (sans `node_modules`
+   * complet) pour produire une image Docker légère et optimisée.
+   */
+  output: "standalone",
+  /** Le modèle est lu côté serveur à la génération des lettres PDF. */
+  outputFileTracingIncludes: {
+    "/*": ["./Modele_lettre_notification_accord_pret.md"],
+  },
+
+  /**
    * La version de l'application — **une seule** source.
    *
    * Le `package.json` fait foi : l'interface ne l'écrit jamais en dur. Une

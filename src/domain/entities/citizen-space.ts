@@ -13,6 +13,9 @@ export type CitizenSpace = {
   status: string | null;
   onboardingState: string | null;
   advisor: string | null;
+  committeeDecision: "approve" | "reject" | "adjourn" | null;
+  committeeDecisionReason: string | null;
+  offerLetter: CitizenOfferLetter | null;
   events: DossierEvent[];
   checklist: ChecklistItem[];
   documentCount: number;
@@ -20,6 +23,18 @@ export type CitizenSpace = {
   finance: CitizenFinance;
   steps: IndexedStep[];
   currentStep: IndexedStep | null;
+};
+
+export type CitizenOfferLetter = {
+  id: string;
+  documentId: string;
+  generatedAt: string;
+  viewedAt: string | null;
+  acceptedAt: string | null;
+  monthlyPayment: number | null;
+  offerAmount: number | null;
+  rate: number | null;
+  durationYears: number | null;
 };
 
 export type CitizenFinance = {

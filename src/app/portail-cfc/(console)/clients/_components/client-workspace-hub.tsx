@@ -32,17 +32,18 @@ import { ClientKanban } from "./client-kanban";
 import { ClientSavingsPassbook } from "./client-savings-passbook";
 import { ClientsCommandMenu } from "@/components/clients/command-menu/clients-command-menu";
 import { ClientDetailSheet } from "@/components/clients/detail/client-detail-sheet";
+import { DossierTransferDialog } from "./dossier-transfer-dialog";
 import { ClientsTable } from "@/components/clients/table/clients-table";
 import { type ClientItem } from "@/domain/entities/client";
 import type { ProcessPhase } from "@/domain/entities/process-phase";
 
-type SavingsCapabilities = { canCredit: boolean; canDebit: boolean; canValidate: boolean; canReverse: boolean };
+type SavingsCapabilities = { canOpen: boolean; canCredit: boolean; canDebit: boolean; canValidate: boolean; canReverse: boolean };
 
 export function ClientWorkspaceHub({
   clients,
   phases = [],
   loadError,
-  savingsCapabilities = { canCredit: false, canDebit: false, canValidate: false, canReverse: false },
+  savingsCapabilities = { canOpen: false, canCredit: false, canDebit: false, canValidate: false, canReverse: false },
   canOpenProfile = false,
 }: {
   clients: ClientItem[];
@@ -75,6 +76,7 @@ export function ClientWorkspaceHub({
    */
   const [detailClientId, setDetailClientId] = React.useState<string | null>(null);
   const [commandOpen, setCommandOpen] = React.useState(false);
+  const [transferClient, setTransferClient] = React.useState<ClientItem | null>(null);
 
   // Sync state if query params change
   React.useEffect(() => {
@@ -306,8 +308,13 @@ export function ClientWorkspaceHub({
           onOpenKanban={handleOpenKanban}
           onOpenDuc={handleOpenDuc}
           onOpenEpargne={handleOpenEpargne}
+          onTransfer={(client) => { setDetailClientId(null); setTransferClient(client); }}
         />
       ) : null}
+
+      <DossierTransferDialog client={transferClient} open={transferClient !== null}
+        onOpenChange={(open) => { if (!open) setTransferClient(null); }}
+        onTransferred={() => { setTransferClient(null); router.refresh(); }} />
 
       <ClientsCommandMenu
         clients={clients}

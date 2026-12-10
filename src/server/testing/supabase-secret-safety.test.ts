@@ -23,7 +23,7 @@ function restoreEnvironmentVariable(
 
 describe("Supabase service key safety", () => {
   beforeEach(() => {
-    process.env.SUPABASE_URL = "http://127.0.0.1:54321";
+    process.env.SUPABASE_URL = "http://192.168.1.100:54321";
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "test-anon-key";
     process.env.CFC_DEV_PASSWORD = "test-only-password";
     delete process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -54,7 +54,7 @@ describe("Supabase service key safety", () => {
     const env = { ...process.env };
     delete env.SUPABASE_SERVICE_ROLE_KEY;
     delete env.SUPABASE_SECRET_KEY;
-    env.SUPABASE_URL = "http://127.0.0.1:54321";
+    env.SUPABASE_URL = "http://192.168.1.100:54321";
 
     const result = spawnSync(
       process.execPath,

@@ -121,6 +121,31 @@ export async function saveServiceAction(
   };
 }
 
+export async function saveBorrowerRequestAmountsAction(input: {
+  dossierId: string;
+  loanAmount: number;
+  initialContributionAmount: number | null;
+}): Promise<BorrowerRequestActionResult> {
+  const citizen = await currentCitizen();
+  if (!citizen) return { ok: false, error: "Votre session emprunteur a expiré. Reconnectez-vous pour continuer." };
+  if (!UUID_PATTERN.test(input.dossierId) || !Number.isFinite(input.loanAmount) || input.loanAmount <= 0 ||
+      (input.initialContributionAmount !== null && (!Number.isFinite(input.initialContributionAmount) || input.initialContributionAmount < 0))) {
+    return { ok: false, error: "Saisissez un montant de crédit positif et un apport nul ou positif." };
+  }
+
+  const { error } = await citizen.supabase.rpc("save_borrower_request_amounts", {
+    p_dossier_id: input.dossierId,
+    p_loan_amount: input.loanAmount,
+    p_initial_contribution_amount: input.initialContributionAmount,
+  });
+  if (error) {
+    if (error.message.includes("credit_service_required")) return { ok: false, error: "Ces montants sont réservés au service crédit." };
+    if (error.message.includes("request_amounts_locked")) return { ok: false, error: "Ces montants ne peuvent plus être modifiés à cette étape." };
+    return rpcFailure(error, "Les montants de votre demande n’ont pas pu être enregistrés.")!;
+  }
+  return { ok: true, message: "Les montants de votre demande sont enregistrés." };
+}
+
 export async function setPriorClientCaseAction(input: {
   priorClientCase: PriorClientCase;
   dossierId: string;

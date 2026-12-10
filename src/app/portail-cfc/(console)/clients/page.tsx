@@ -37,6 +37,7 @@ export default async function ClientsPage() {
 
   const result = await getStaffDossiers();
   const savingsCapabilities = {
+    canOpen: hasCapability(profile.role, "savings:open", profile.capabilities),
     canCredit: hasCapability(profile.role, "savings:credit", profile.capabilities),
     canDebit: hasCapability(profile.role, "savings:debit", profile.capabilities),
     canValidate: hasCapability(profile.role, "savings:validate", profile.capabilities),

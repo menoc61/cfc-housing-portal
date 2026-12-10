@@ -20,6 +20,7 @@
  */
 
 import { getServerProfile } from "@/server/auth/profile";
+import { rewriteSupabaseUrlForBrowser } from "@/server/env";
 import { getAdminClient } from "@/server/supabase/admin";
 import { createServerSupabaseClient } from "@/server/supabase/server";
 import { notify } from "@/server/notifications/notify";
@@ -192,7 +193,12 @@ export async function requestSupportUploadAction(input: {
 
     return {
       ok: true,
-      data: { path, signedUrl: signed.signedUrl, token: signed.token, name },
+      data: {
+        path,
+        signedUrl: rewriteSupabaseUrlForBrowser(signed.signedUrl),
+        token: signed.token,
+        name,
+      },
     };
   } catch (error) {
     return {
@@ -225,7 +231,9 @@ export async function signSupportAttachmentsAction(input: {
       const { data, error } = await supabase.storage
         .from(SUPPORT_BUCKET)
         .createSignedUrl(path, 3600);
-      if (!error && data?.signedUrl) urls[path] = data.signedUrl;
+      if (!error && data?.signedUrl) {
+        urls[path] = rewriteSupabaseUrlForBrowser(data.signedUrl);
+      }
     }
 
     return { ok: true, data: urls };
@@ -272,6 +280,31 @@ export async function sendSupportMessageAction(
     if (!profile) return { ok: false, error: "Session requise." };
 
     const supabase = await createServerSupabaseClient();
+    if (input.dossierId) {
+      if (input.roomName !== `dossier:${input.dossierId}`) {
+        return { ok: false, error: "Le fil ne correspond pas au dossier sélectionné." };
+      }
+
+      const { data: dossier, error: dossierError } = await supabase
+        .from("dossiers")
+        .select("id, citizen_id, owner_user_id")
+        .eq("id", input.dossierId)
+        .is("deleted_at", null)
+        .maybeSingle();
+
+      if (dossierError || !dossier) {
+        return { ok: false, error: "Ce dossier n’est pas accessible depuis votre portefeuille." };
+      }
+      if (profile.role === "CITIZEN" && dossier.citizen_id !== profile.actorId) {
+        return { ok: false, error: "Ce dossier ne vous appartient pas." };
+      }
+      if (profile.role === "GESTIONNAIRE" && dossier.owner_user_id !== profile.actorId) {
+        return { ok: false, error: "Vous ne pouvez écrire qu’aux emprunteurs de votre portefeuille." };
+      }
+    } else if (input.roomName.startsWith("dossier:")) {
+      return { ok: false, error: "Un dossier doit être sélectionné pour ouvrir ce fil." };
+    }
+
     if (input.stepCode) {
       const { data: processStep, error: processStepError } = await supabase
         .from(referenceView("process_step"))
@@ -358,7 +391,9 @@ async function notifyCounterpart(input: {
       type: "support.message",
       title: isCitizen
         ? "Nouveau message de votre conseiller"
-        : "Nouveau message d'un emprunteur",
+        : input.authorRole === "GESTIONNAIRE"
+          ? "Nouveau message de votre gestionnaire"
+          : "Nouveau message d'un emprunteur",
       body: input.message.content.slice(0, 280) || "Pièce jointe",
       dossierId: input.dossierId,
       actionUrl: isCitizen ? "/portail-client" : "/portail-cfc/clients",

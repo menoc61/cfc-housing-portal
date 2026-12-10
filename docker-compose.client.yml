@@ -1,0 +1,25 @@
+# Configuration de livraison client : exécute l'image préconstruite sans la rebuilder.
+# Usage : docker compose -f docker-compose.client.yml --env-file .env up -d
+services:
+  app:
+    image: cfc-housing-portal:latest
+    container_name: cfc-housing-portal
+    ports:
+      - "3003:3000"
+    env_file:
+      - .env
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/login').then((r)=>process.exit(r.status<500?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+    restart: unless-stopped

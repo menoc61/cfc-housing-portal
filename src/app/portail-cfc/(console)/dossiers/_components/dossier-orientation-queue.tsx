@@ -1,11 +1,12 @@
 "use client";
 
 import * as React from "react";
-import { AlertCircle, ArrowRight, CheckCircle2, Loader2, PauseCircle } from "lucide-react";
+import { AlertCircle, ArrowRight, CheckCircle2, Loader2, PauseCircle, Search } from "lucide-react";
 import { toast } from "sonner";
 
 import { Tag } from "@/components/ui/tag";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { reportError } from "@/lib/action-feedback";
 import { cn } from "@/lib/utils";
 import { formatPhone } from "@/domain/entities/phone";
@@ -46,6 +47,7 @@ export function DossierOrientationQueue() {
   const [error, setError] = React.useState<string | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [pendingId, setPendingId] = React.useState<string | null>(null);
+  const [search, setSearch] = React.useState("");
 
   /** Le motif ou la pièce demandée, par dossier. */
   const [motifs, setMotifs] = React.useState<Record<string, string>>({});
@@ -74,6 +76,13 @@ export function DossierOrientationQueue() {
       if (result.ok) setDocumentTypes(result.types);
     });
   }, []);
+
+  const query = search.trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("fr");
+  const visibleDossiers = dossiers.filter((dossier) => {
+    if (!query) return true;
+    return [dossier.fullName ?? "", dossier.ducCode]
+      .some((value) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("fr").includes(query));
+  });
 
   const decide = (dossier: DossierToOrient, eligible: boolean) => {
     const motif = motifs[dossier.dossierId] ?? "";
@@ -146,13 +155,34 @@ export function DossierOrientationQueue() {
         </p>
       )}
 
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div className="relative w-full sm:max-w-md">
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+          <Input
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Rechercher par nom ou numéro DUC"
+            aria-label="Rechercher un dossier par nom ou numéro DUC"
+            className="pl-9"
+          />
+        </div>
+        <span className="text-xs text-muted-foreground" aria-live="polite">
+          {visibleDossiers.length} résultat{visibleDossiers.length === 1 ? "" : "s"}
+        </span>
+      </div>
+
       {dossiers.length === 0 ? (
         <p className="rounded-md border border-line-strong p-6 text-sm text-muted-foreground">
           Aucun dossier n&apos;attend de décision. La file est vide.
         </p>
+      ) : visibleDossiers.length === 0 ? (
+        <p className="rounded-md border border-line-strong p-6 text-sm text-muted-foreground">
+          Aucun dossier ne correspond à cette recherche.
+        </p>
       ) : (
         <ul className="flex flex-col divide-y divide-line-strong rounded-md border border-line-strong">
-          {dossiers.map((dossier) => (
+          {visibleDossiers.map((dossier) => (
             <li key={dossier.dossierId} className="flex flex-col gap-3 px-3 py-3">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="flex min-w-0 flex-col">

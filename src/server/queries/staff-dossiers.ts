@@ -12,7 +12,7 @@ const DOSSIER_FIELDS = [
   "advisor", "profession", "employer", "project_type", "project_cost", "service_code",
   "loan_amount", "savings_target", "savings_current", "savings_percent", "monthly_income",
   "monthly_payment", "debt_ratio", "land_title", "duration_years", "rate", "account_number",
-  "notary_assigned", "bet_assigned", "officer", "current_phase", "status",
+  "notary_assigned", "bet_assigned", "officer", "current_phase", "status", "committee_decision", "committee_decision_reason", "committee_decided_at",
   "completion_percent", "updated_at",
 ].join(", ");
 
@@ -99,6 +99,9 @@ const EVENT_LABELS: Record<string, string> = {
   DOCUMENT_UPLOADED: "Pièce téléversée",
   DOCUMENT_REQUESTED: "Pièce demandée",
   DOSSIER_UPDATED: "Dossier mis à jour",
+  DOSSIER_TRANSFERRED: "Dossier transféré à un collaborateur",
+  SAVINGS_ACCOUNT_OPENED: "Carnet d’épargne ouvert",
+  COMMITTEE_DECISION: "Décision finale du comité",
 };
 
 function mapDocument(row: Row): ClientDocument {
@@ -108,6 +111,7 @@ function mapDocument(row: Row): ClientDocument {
     id: value(row, "id"),
     name: value(row, "label", value(documentType, "label", value(row, "original_filename", value(row, "doc_type_code")))),
     category: value(row, "nature_label", value(documentNature, "label", "—")),
+    issuingAuthority: value(row, "issuing_authority", value(documentType, "issuing_authority", "—")),
     status: DOCUMENT_STATUS[value(row, "status")] ?? value(row, "status", "—"),
     date: formatDate(row.uploaded_at),
     ref: value(row, "doc_type_code"),
@@ -127,7 +131,9 @@ function formatBytes(bytes: number | null): string {
 function mapVisa(row: Row): ClientVisa {
   const eventType = value(row, "event_type");
   const payload = record(row.payload);
-  const decision = eventType.endsWith("APPROVED") ? "Favorable" : eventType.endsWith("REJECTED") ? "Réserves" : "En attente";
+  const decision = eventType === "COMMITTEE_DECISION"
+    ? payload.decision === "approve" ? "Favorable" : payload.decision === "reject" ? "Rejet défavorable" : "Ajourné"
+    : eventType.endsWith("APPROVED") ? "Favorable" : eventType.endsWith("REJECTED") ? "Réserves" : "En attente";
   return {
     stage: EVENT_LABELS[eventType] ?? eventType,
     actor: value(row, "actor_role", "—"),
@@ -178,6 +184,7 @@ function mapPassbook(account: Row, transactions: Row[]): SavingsPassbook {
     accountNumber: value(account, "account_number", "—"),
     openDate: formatDate(account.opening_date),
     savingsTarget: amount(account.target_amount),
+    targetDurationMonths: amount(account.target_duration_months),
     currentBalance: amount(account.balance) ?? 0,
     interestRate: amount(account.interest_rate) === null ? "—" : `${amount(account.interest_rate)}%`,
     status: SAVINGS_STATUS[value(account, "status")] ?? value(account, "status"),
@@ -238,6 +245,15 @@ export function mapStaffDossier(
     phaseCode: phaseCode === "—" ? null : phaseCode,
     phase: phaseLabels.get(phaseCode) ?? phaseCode,
     status: STATUS_LABELS[statusCode] ?? statusCode,
+    committeeDecision: (dossier.committee_decision as "approve" | "reject" | "adjourn" | null) ?? null,
+    committeeDecisionReason: value(dossier, "committee_decision_reason") || null,
+    committeeDecidedAt: value(dossier, "committee_decided_at") || null,
+    offerLetter: dossier.offer_letter && typeof dossier.offer_letter === "object" ? {
+      generatedAt: String((dossier.offer_letter as Row).generated_at ?? ""),
+      viewedAt: typeof (dossier.offer_letter as Row).viewed_at === "string" ? String((dossier.offer_letter as Row).viewed_at) : null,
+      acceptedAt: typeof (dossier.offer_letter as Row).accepted_at === "string" ? String((dossier.offer_letter as Row).accepted_at) : null,
+      contents: record((dossier.offer_letter as Row).supplemental_fields),
+    } : null,
     lastActivity: formatDate(dossier.updated_at),
     completionPercent: amount(dossier.completion_percent) ?? 0,
     documents: records(dossier.dossier_documents).map(mapDocument),
@@ -300,7 +316,7 @@ export async function getStaffDossiers(dossierId?: string): Promise<StaffDossier
   if (dossierRows.length === 0) return { ok: true, dossiers: [], phases };
 
   const dossierIds = dossierRows.map((row) => String(row.id));
-  const [documentsResult, eventsResult, accountsResult] = await Promise.all([
+  const [documentsResult, eventsResult, accountsResult, offerLettersResult] = await Promise.all([
     supabase.from("dossier_documents")
       .select("id, dossier_id, doc_type_code, original_filename, mime_type, status, storage_path, size_bytes, uploaded_at")
       .in("dossier_id", dossierIds)
@@ -311,37 +327,42 @@ export async function getStaffDossiers(dossierId?: string): Promise<StaffDossier
       .in("dossier_id", dossierIds)
       .order("occurred_at", { ascending: false }),
     supabase.from("savings_accounts")
-      .select("id, dossier_id, account_number, opening_date, balance, target_amount, interest_rate, status")
+      .select("id, dossier_id, account_number, opening_date, balance, target_amount, target_duration_months, interest_rate, status")
       .in("dossier_id", dossierIds)
       .is("deleted_at", null)
       .order("opening_date", { ascending: true }),
+    supabase.from("loan_offer_letters")
+      .select("dossier_id, supplemental_fields, generated_at, viewed_at, accepted_at, dossier_documents!inner(deleted_at)")
+      .in("dossier_id", dossierIds).is("dossier_documents.deleted_at", null),
   ]);
-  const relatedError = documentsResult.error ?? eventsResult.error ?? accountsResult.error;
+  const relatedError = documentsResult.error ?? eventsResult.error ?? accountsResult.error ?? offerLettersResult.error;
   if (relatedError) {
     return { ok: false, error: "Les documents, l’historique ou les comptes d’épargne sont indisponibles." };
   }
 
   const documentRows = (documentsResult.data ?? []) as unknown as Row[];
   const documentCodes = [...new Set(documentRows.map((row) => String(row.doc_type_code)).filter(Boolean))];
-  let documentTypes = new Map<string, { label: string; natureCode: string }>();
+  let documentTypes = new Map<string, { label: string; natureCode: string; issuingAuthority: string | null }>();
   if (documentCodes.length > 0) {
-    const { data: typeRows, error: typeError } = await supabase.schema("ref")
-      .from("document_type")
-      .select("code, label, nature_code")
-      .in("code", documentCodes);
+    const { data: typeRows, error: typeError } = await supabase
+      .from(referenceView("document_type"))
+      .select("code, label, nature_code, issuing_authority")
+      .in("code", documentCodes)
+      .is("deleted_at", null);
     if (typeError) return { ok: false, error: "Le catalogue documentaire est indisponible." };
     documentTypes = new Map(((typeRows ?? []) as unknown as Row[]).map((row) => [
-      String(row.code), { label: String(row.label), natureCode: String(row.nature_code) },
+      String(row.code), { label: String(row.label), natureCode: String(row.nature_code), issuingAuthority: typeof row.issuing_authority === "string" ? row.issuing_authority : null },
     ]));
   }
 
   const natureCodes = [...new Set([...documentTypes.values()].map((item) => item.natureCode))];
   let natureLabels = new Map<string, string>();
   if (natureCodes.length > 0) {
-    const { data: natureRows, error: natureError } = await supabase.schema("ref")
-      .from("document_nature")
+    const { data: natureRows, error: natureError } = await supabase
+      .from(referenceView("document_nature"))
       .select("code, label")
-      .in("code", natureCodes);
+      .in("code", natureCodes)
+      .is("deleted_at", null);
     if (natureError) return { ok: false, error: "Le catalogue des catégories documentaires est indisponible." };
     natureLabels = new Map(((natureRows ?? []) as unknown as Row[]).map((row) => [String(row.code), String(row.label)]));
   }
@@ -364,6 +385,7 @@ export async function getStaffDossiers(dossierId?: string): Promise<StaffDossier
     return {
       ...row,
       label: type?.label,
+      issuing_authority: type?.issuingAuthority,
       nature_label: type ? natureLabels.get(type.natureCode) : undefined,
     };
   }), "dossier_id");
@@ -373,6 +395,7 @@ export async function getStaffDossiers(dossierId?: string): Promise<StaffDossier
     ...account,
     savings_transactions: transactionsByAccount.get(String(account.id)) ?? [],
   })), "dossier_id");
+  const offerLetterByDossier = new Map(((offerLettersResult.data ?? []) as unknown as Row[]).map((row) => [String(row.dossier_id), row]));
 
   return {
     ok: true,
@@ -381,6 +404,7 @@ export async function getStaffDossiers(dossierId?: string): Promise<StaffDossier
       ...row,
       dossier_documents: documentsByDossier.get(String(row.id)) ?? [],
       dossier_events: eventsByDossier.get(String(row.id)) ?? [],
+      offer_letter: offerLetterByDossier.get(String(row.id)),
       savings_accounts: accountsByDossier.get(String(row.id)) ?? [],
     }, phaseLabels)),
   };

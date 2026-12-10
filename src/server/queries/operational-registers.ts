@@ -108,7 +108,7 @@ async function readRows(key: OperationalRegisterKey, supabase: Awaited<ReturnTyp
   }
 }
 
-function mapRecord(key: OperationalRegisterKey, row: Row, dossierCode: string | null): OperationalRegisterRecord {
+function mapRecord(key: OperationalRegisterKey, row: Row, dossierCode: string | null, dossierName?: string | null): OperationalRegisterRecord {
   const fields: OperationalRegisterField[] = [];
   const add = (label: string, keyName: string, formatter?: (input: unknown) => string) => {
     fields.push(field(label, row[keyName], formatter));
@@ -121,6 +121,8 @@ function mapRecord(key: OperationalRegisterKey, row: Row, dossierCode: string | 
       break;
     case "committee-cgr": case "committee-crc": case "committee-board": case "committee-all":
       add("Comité", "committee_code"); add("Séance", "session_date", formatDate); add("Quorum atteint", "quorum_met");
+      if (row.decision) add("Décision finale", "decision");
+      if (row.decision_note) add("Motif", "decision_note");
       break;
     case "loan-offers":
       add("Montant proposé", "offer_amount", formatAmount); add("Taux annuel", "rate"); add("Durée (ans)", "duration_years");
@@ -162,6 +164,7 @@ function mapRecord(key: OperationalRegisterKey, row: Row, dossierCode: string | 
     id: String(row.id ?? ""),
     dossierId: typeof row.dossier_id === "string" ? row.dossier_id : null,
     dossierCode,
+    ...(dossierName ? { dossierName } : {}),
     status: displayValue(row.status),
     occurredAt: typeof dateValue === "string" ? dateValue : null,
     fields: fields.filter((item) => item.value !== "—"),
@@ -171,20 +174,132 @@ function mapRecord(key: OperationalRegisterKey, row: Row, dossierCode: string | 
 /** Read operational registers from their authoritative tables under Supabase RLS. */
 export async function getOperationalRegister(key: OperationalRegisterKey): Promise<OperationalRegisterResult> {
   const supabase = await createServerSupabaseClient();
+  if (key === "committee-all") {
+    const { data, error } = await supabase.from("dossiers")
+      .select("id, duc_code, name, current_phase, status, committee_decision, committee_decision_reason, committee_decided_at")
+      .or("current_phase.eq.committees,committee_decision.not.is.null")
+      .is("deleted_at", null)
+      .order("updated_at", { ascending: false, nullsFirst: false });
+    if (error) return { ok: false, error: "Les DUC en phase de décision d’octroi ne peuvent pas être chargés." };
+    const dossierIds = (data ?? []).map((row) => row.id);
+    const [{ data: historyRows }, { data: letters }] = await Promise.all([
+      supabase.from("dossier_events").select("dossier_id, payload, occurred_at, actor_role")
+        .in("dossier_id", dossierIds).eq("event_type", "COMMITTEE_DECISION").order("occurred_at", { ascending: true }),
+      supabase.from("loan_offer_letters").select("id, dossier_id, document_id, viewed_at, accepted_at, dossier_documents!inner(deleted_at)")
+        .in("dossier_id", dossierIds).is("dossier_documents.deleted_at", null),
+    ]);
+    const historyByDossier = new Map<string, Row[]>();
+    for (const history of (historyRows ?? []) as unknown as Row[]) {
+      const key = String(history.dossier_id);
+      historyByDossier.set(key, [...(historyByDossier.get(key) ?? []), history]);
+    }
+    const letterByDossier = new Map(((letters ?? []) as unknown as Row[]).map((letter) => [String(letter.dossier_id), letter]));
+    const records: OperationalRegisterRecord[] = (data ?? []).map((row) => {
+      const history = historyByDossier.get(row.id) ?? [];
+      const letter = letterByDossier.get(row.id);
+      const historyFields = history.map((entry, index) => {
+        const payload = entry.payload && typeof entry.payload === "object" ? entry.payload as Row : {};
+        const decisionName = payload.decision === "approve" ? "Accord favorable" : payload.decision === "reject" ? "Rejet défavorable" : "Ajourné avec motif";
+        const reason = typeof payload.reason === "string" ? ` · ${payload.reason}` : "";
+        const when = formatDate(entry.occurred_at);
+        return { label: `Décision ${index + 1} · ${when}`, value: `${decisionName}${reason} · ${String(entry.actor_role ?? "")}` };
+      });
+      const decision = row.committee_decision === "approve" ? "Accord favorable"
+        : row.committee_decision === "reject" ? "Rejet défavorable"
+          : row.committee_decision === "adjourn" ? "Demande ajournée" : null;
+      return {
+        id: row.id,
+        dossierId: row.id,
+        dossierCode: row.duc_code,
+        dossierName: row.name,
+        currentPhase: row.current_phase,
+        status: row.committee_decision === "adjourn" ? "adjourned"
+          : row.committee_decision === "reject" ? "rejected"
+            : row.committee_decision === "approve" ? "approved" : "scheduled",
+        occurredAt: row.committee_decided_at,
+        fields: [
+          ...(decision ? [{ label: "Décision finale", value: decision }] : []),
+          ...(row.committee_decision_reason ? [{ label: "Motif", value: row.committee_decision_reason }] : []),
+          ...historyFields,
+          ...(letter ? [{ label: "Lettre", value: letter.accepted_at ? `Acceptée le ${formatDate(letter.accepted_at)}` : letter.viewed_at ? `Consultée le ${formatDate(letter.viewed_at)}` : "Générée · non consultée" }] : []),
+        ],
+        letterId: typeof letter?.id === "string" ? letter.id : null,
+        letterDocumentId: typeof letter?.document_id === "string" ? letter.document_id : null,
+        letterViewedAt: typeof letter?.viewed_at === "string" ? letter.viewed_at : null,
+        letterAcceptedAt: typeof letter?.accepted_at === "string" ? letter.accepted_at : null,
+      };
+    });
+    return { ok: true, records };
+  }
   const { data, error } = await readRows(key, supabase);
   if (error) return { ok: false, error: "Ce registre ne peut pas être chargé dans votre périmètre." };
 
   const rows = ((data ?? []) as unknown) as Row[];
   const dossierResult = await getOperationalDossiers();
   if (!dossierResult.ok) return { ok: false, error: dossierResult.error };
-  const dossierCodes = new Map(dossierResult.dossiers.map((dossier) => [dossier.id, dossier.ducCode]));
+  const dossierById = new Map(dossierResult.dossiers.map((dossier) => [dossier.id, dossier]));
+
+  if (key === "disbursements") {
+    const disbursementIds = rows.map((row) => String(row.id));
+    const dossierIds = [...new Set(rows.map((row) => String(row.dossier_id)))];
+    const [{ data: events, error: eventError }, { data: offers, error: offerError }] = await Promise.all([
+      supabase.from("disbursement_events").select("disbursement_id, event_type, previous_status, new_status, previous_amount, new_amount, reason, actor_role, occurred_at")
+        .in("disbursement_id", disbursementIds).order("occurred_at", { ascending: true }),
+      supabase.from("loan_offers").select("dossier_id, offer_amount, status, created_at")
+        .in("dossier_id", dossierIds).eq("status", "accepted").is("deleted_at", null)
+        .order("created_at", { ascending: false }),
+    ]);
+    if (eventError || offerError) return { ok: false, error: "L’historique ou le montant des offres acceptées ne peut pas être chargé." };
+
+    const offerAmountByDossier = new Map<string, number>();
+    for (const offer of offers ?? []) {
+      if (!offerAmountByDossier.has(offer.dossier_id)) offerAmountByDossier.set(offer.dossier_id, Number(offer.offer_amount));
+    }
+    const sentByDossier = new Map<string, number>();
+    for (const row of rows) {
+      if (row.status === "sended") sentByDossier.set(String(row.dossier_id), (sentByDossier.get(String(row.dossier_id)) ?? 0) + Number(row.amount));
+    }
+    const eventsByDisbursement = new Map<string, Row[]>();
+    for (const event of (events ?? []) as unknown as Row[]) {
+      const id = String(event.disbursement_id);
+      eventsByDisbursement.set(id, [...(eventsByDisbursement.get(id) ?? []), event]);
+    }
+    const statusLabel = (status: unknown) => status === "planned" ? "Planifié" : status === "validated" ? "Validé" : status === "sended" ? "Envoyé" : status === "cancelled" ? "Annulé" : displayValue(status);
+    return {
+      ok: true,
+      records: rows.map((row) => {
+        const dossierId = String(row.dossier_id);
+        const base = mapRecord(key, row, dossierById.get(dossierId)?.ducCode ?? null, dossierById.get(dossierId)?.clientName ?? null);
+        const loanAmount = offerAmountByDossier.get(dossierId);
+        const remaining = loanAmount === undefined ? null : Math.max(0, loanAmount - (sentByDossier.get(dossierId) ?? 0));
+        const history = (eventsByDisbursement.get(String(row.id)) ?? []).map((event, index) => {
+          const oldStatus = event.previous_status ? `${statusLabel(event.previous_status)} → ` : "";
+          const amountChange = event.previous_amount !== null && event.previous_amount !== undefined
+            && Number(event.previous_amount) !== Number(event.new_amount)
+            ? ` · ${formatAmount(event.previous_amount)} → ${formatAmount(event.new_amount)}`
+            : ` · ${formatAmount(event.new_amount)}`;
+          const reason = typeof event.reason === "string" ? ` · Motif : ${event.reason}` : "";
+          return { label: `Historique ${index + 1} · ${formatDate(event.occurred_at)}`, value: `${oldStatus}${statusLabel(event.new_status)}${amountChange}${reason} · ${String(event.actor_role ?? "")}` };
+        });
+        return {
+          ...base,
+          fields: [
+            ...base.fields,
+            ...(remaining === null ? [] : [{ label: "Reste à décaisser", value: formatAmount(remaining) }]),
+            ...history,
+          ],
+        };
+      }),
+    };
+  }
 
   return {
     ok: true,
     records: rows.map((row) => mapRecord(
       key,
       row,
-      typeof row.dossier_id === "string" ? dossierCodes.get(row.dossier_id) ?? null : null,
+      typeof row.dossier_id === "string" ? dossierById.get(row.dossier_id)?.ducCode ?? null : null,
+      typeof row.dossier_id === "string" ? dossierById.get(row.dossier_id)?.clientName ?? null : null,
     )),
   };
 }

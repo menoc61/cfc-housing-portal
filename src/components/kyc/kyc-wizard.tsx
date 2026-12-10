@@ -130,6 +130,8 @@ export function KycWizard({
   const draft: OnboardingDraft = React.useMemo(
     () => ({
       serviceCode: null,
+      loanAmount: null,
+      initialContributionAmount: null,
       dossierId: null,
       fullName,
       phone,

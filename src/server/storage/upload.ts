@@ -28,6 +28,7 @@ import { hasCapability } from "@/domain/policies/permissions";
 import { isInScope, resolveScope } from "@/domain/policies/scope";
 import { getAdminClient } from "@/server/supabase/admin";
 import { createServerSupabaseClient } from "@/server/supabase/server";
+import { rewriteSupabaseUrlForBrowser } from "@/server/env";
 import { referenceView } from "@/server/queries/reference";
 import { notify, notifyBusinessEvent } from "@/server/notifications/notify";
 import { checksumBlob, isValidChecksum } from "./checksum";
@@ -92,6 +93,10 @@ interface DocumentRow {
 interface DocumentTypeRow {
   code: string;
   label: string;
+  nature_code?: string;
+  nature_label?: string;
+  issuing_authority?: string | null;
+  category?: string | null;
   accepted_mime: string[] | null;
   max_size_bytes: number | null;
   chemise_code: ChemiseCode | null;
@@ -139,7 +144,8 @@ async function authorizeDossier(actor: UploadActor, dossierId: string): Promise<
   );
 
   if (!inScope) {
-    throw new StorageError("not_found", "Dossier introuvable ou inaccessible.");
+    const { data: transferred } = await supabase.rpc("has_active_dossier_transfer", { p_dossier_id: dossierId });
+    if (transferred !== true) throw new StorageError("not_found", "Dossier introuvable ou inaccessible.");
   }
   return dossier;
 }
@@ -199,7 +205,10 @@ export async function requestSignedUpload(
   if (!hasCapability(actor.role, "document:upload", actor.capabilities)) {
     throw new StorageError("forbidden", "Dépôt de document non autorisé pour ce rôle.");
   }
-  await authorizeDossier(actor, input.dossierId);
+  const dossier = await authorizeDossier(actor, input.dossierId);
+  if (dossier.current_phase === "committees") {
+    throw new StorageError("forbidden", "Le dépôt de pièces est suspendu pendant la phase de décision du comité.");
+  }
 
   const documentType = await loadDocumentType(input.docTypeCode);
   const validation = validateUploadCandidate(
@@ -263,7 +272,7 @@ export async function requestSignedUpload(
   return {
     documentId,
     storagePath,
-    signedUrl: signed.signedUrl,
+    signedUrl: rewriteSupabaseUrlForBrowser(signed.signedUrl),
     token: signed.token,
   };
 }
@@ -624,7 +633,7 @@ export async function getSignedDownloadUrl(
     throw new StorageError("internal", `URL de consultation non délivrée : ${error?.message ?? "?"}`);
   }
 
-  return { url: data.signedUrl, expiresIn: 300 };
+  return { url: rewriteSupabaseUrlForBrowser(data.signedUrl), expiresIn: 300 };
 }
 
 /** Dossier d'un citoyen (le sien) — ou `null` s'il n'a pas de dossier. */
@@ -666,7 +675,7 @@ export async function listDocumentTypes(): Promise<DocumentTypeOption[]> {
   const admin = getAdminClient();
   const { data, error } = await admin
     .from(referenceView("document_type"))
-    .select("code, label, accepted_mime, max_size_bytes")
+    .select("code, label, nature_code, category, issuing_authority, accepted_mime, max_size_bytes, chemise_code")
     .is("deleted_at", null)
     .order("code", { ascending: true });
 
@@ -677,6 +686,9 @@ export async function listDocumentTypes(): Promise<DocumentTypeOption[]> {
   return ((data ?? []) as DocumentTypeRow[]).map((row) => ({
     code: row.code,
     label: row.label,
+    natureCode: row.nature_code ?? "AUTRE",
+    natureLabel: row.nature_label ?? row.nature_code ?? "Autre",
+    issuingAuthority: row.issuing_authority ?? null,
     acceptedMime: row.accepted_mime ?? [],
     maxSizeBytes: row.max_size_bytes ?? 10 * 1024 * 1024,
     chemiseCode: row.chemise_code ?? "C1",
@@ -689,32 +701,39 @@ export async function listDossierDocumentTypes(
   dossierId: string,
 ): Promise<DocumentTypeOption[]> {
   const dossier = await authorizeDossier(actor, dossierId);
+  if (dossier.current_phase === "committees") return [];
+  const staffCanUploadAcrossPhases = actor.role !== "CITIZEN"
+    && hasCapability(actor.role, "document:upload", actor.capabilities);
   const supabase = await createServerSupabaseClient();
   const today = new Date().toISOString().slice(0, 10);
 
-  const { data: stageRows, error: stageError } = await supabase
-    .from("cfc_document_stage_phase")
-    .select("stage_code")
-    .eq("phase_code", dossier.current_phase ?? "");
+  const { data: stageRows, error: stageError } = staffCanUploadAcrossPhases
+    ? { data: [], error: null }
+    : await supabase
+      .from("cfc_document_stage_phase")
+      .select("stage_code")
+      .eq("phase_code", dossier.current_phase ?? "");
   if (stageError) throw new StorageError("internal", `Étapes documentaires illisibles : ${stageError.message}`);
   const stageCodes = (stageRows ?? []).map((row) => String((row as { stage_code: string }).stage_code));
-  if (!stageCodes.length) return [];
+  if (!stageCodes.length && !staffCanUploadAcrossPhases) return [];
 
+  let requirements: Array<{ stage: string; doc_type_code: string; required: boolean }> = [];
+  if (dossier.service_code) {
   const { data: requirementRows, error: requirementError } = await supabase
     .from(referenceView("service_document_requirement"))
     .select("stage, doc_type_code, required, effective_from, effective_to")
     .eq("service_code", dossier.service_code ?? "")
     .in("stage", stageCodes)
     .lte("effective_from", today)
-    .is("effective_to", null)
+    .or(`effective_to.is.null,effective_to.gte.${today}`)
     .is("deleted_at", null);
   if (requirementError) throw new StorageError("internal", `Exigences documentaires illisibles : ${requirementError.message}`);
-  const requirements = (requirementRows ?? []) as Array<{
+  requirements = (requirementRows ?? []) as Array<{
     stage: string;
     doc_type_code: string;
     required: boolean;
   }>;
-  if (!requirements.length) return [];
+  }
 
   let permittedStages = stageCodes;
   if (actor.role !== "CITIZEN") {
@@ -723,36 +742,48 @@ export async function listDossierDocumentTypes(
       .select("stage_code")
       .eq("role_code", actor.role)
       .eq("action", "upload")
-      .eq("enabled", true)
-      .is("deleted_at", null);
+      .eq("enabled", true);
     if (policyError) throw new StorageError("internal", `Droits de dépôt illisibles : ${policyError.message}`);
     const allowed = new Set((policies ?? []).map((row) => String((row as { stage_code: string }).stage_code)));
     permittedStages = stageCodes.filter((stage) => allowed.has(stage));
   }
   const allowedRequirements = requirements.filter((row) => permittedStages.includes(row.stage));
-  if (!allowedRequirements.length) return [];
+  if (!staffCanUploadAcrossPhases && (!permittedStages.length || (actor.role === "CITIZEN" && !allowedRequirements.length))) return [];
 
-  const codes = [...new Set(allowedRequirements.map((row) => row.doc_type_code))];
-  const { data: types, error: typeError } = await supabase
+  const codes = actor.role === "CITIZEN"
+    ? [...new Set(allowedRequirements.map((row) => row.doc_type_code))]
+    : undefined;
+  let typesQuery = supabase
     .from(referenceView("document_type"))
-    .select("code, label, accepted_mime, max_size_bytes, chemise_code")
-    .in("code", codes)
+    .select("code, label, nature_code, category, issuing_authority, accepted_mime, max_size_bytes, chemise_code")
     .is("deleted_at", null)
     .order("label", { ascending: true });
+  if (codes) typesQuery = typesQuery.in("code", codes);
+  const { data: types, error: typeError } = await typesQuery;
   if (typeError) throw new StorageError("internal", `Types documentaires illisibles : ${typeError.message}`);
 
+  const natureCodes = [...new Set(((types ?? []) as DocumentTypeRow[]).map((row) => row.nature_code).filter((code): code is string => Boolean(code)))];
+  const { data: natures, error: natureError } = natureCodes.length
+    ? await supabase.from(referenceView("document_nature")).select("code, label").in("code", natureCodes).is("deleted_at", null)
+    : { data: [], error: null };
+  if (natureError) throw new StorageError("internal", `Natures documentaires illisibles : ${natureError.message}`);
+  const natureLabels = new Map(((natures ?? []) as Array<{ code: string; label: string }>).map((nature) => [nature.code, nature.label]));
+
   return ((types ?? []) as DocumentTypeRow[]).flatMap((row) => {
-    if (!row.chemise_code) return [];
+    if (!row.chemise_code || (codes && !codes.includes(row.code))) return [];
     const requirement = allowedRequirements.find((item) => item.doc_type_code === row.code);
-    if (!requirement) return [];
+    if (actor.role === "CITIZEN" && !requirement) return [];
     return [{
       code: row.code,
       label: row.label,
+      natureCode: row.nature_code ?? "AUTRE",
+      natureLabel: natureLabels.get(row.nature_code ?? "") ?? row.nature_code ?? "Autre",
+      issuingAuthority: row.issuing_authority ?? null,
       acceptedMime: row.accepted_mime ?? [],
       maxSizeBytes: row.max_size_bytes ?? 10 * 1024 * 1024,
       chemiseCode: row.chemise_code,
-      stageCode: requirement.stage,
-      required: requirement.required,
+      ...(requirement?.stage ?? permittedStages[0] ? { stageCode: requirement?.stage ?? permittedStages[0] } : {}),
+      required: requirement?.required ?? false,
     }];
   });
 }

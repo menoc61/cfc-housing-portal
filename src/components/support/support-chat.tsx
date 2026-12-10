@@ -14,6 +14,7 @@
  */
 
 import * as React from "react";
+import { useRouter } from "next/navigation";
 
 import { RealtimeChat } from "@/components/realtime-chat";
 import { ErrorState } from "@/components/ui/error-state";
@@ -54,8 +55,10 @@ function toChatMessage(message: SupportMessage): ChatMessage {
 }
 
 export function SupportChat({ roomName, dossierId, displayName, anchor = null }: SupportChatProps) {
+  const router = useRouter();
   const [messages, setMessages] = React.useState<ChatMessage[]>([]);
   const [loading, setLoading] = React.useState(true);
+  const hasPersistedMessages = React.useRef(false);
   /** Une conversation illisible ne doit pas ressembler à une conversation vide. */
   const [error, setError] = React.useState<string | null>(null);
 
@@ -69,6 +72,7 @@ export function SupportChat({ roomName, dossierId, displayName, anchor = null }:
     }
     setError(null);
     setMessages(result.data.map(toChatMessage));
+    hasPersistedMessages.current = result.data.length > 0;
     setLoading(false);
   }, [roomName]);
 
@@ -176,10 +180,14 @@ export function SupportChat({ roomName, dossierId, displayName, anchor = null }:
 
       const persisted = toChatMessage(result.data);
       persistedIds.current.set(message.id, Promise.resolve(persisted.id));
+      if (!hasPersistedMessages.current) {
+        hasPersistedMessages.current = true;
+        router.refresh();
+      }
 
       return persisted;
     },
-    [dossierId, roomName],
+    [dossierId, roomName, router],
   );
 
   if (loading) {

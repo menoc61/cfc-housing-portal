@@ -9,8 +9,8 @@ describe("resolveSystemEnvironment", () => {
       {
         name: "local",
         projectRef: null,
-        supabaseUrl: "http://127.0.0.1:54321",
-        appUrl: "http://127.0.0.1:54321",
+        supabaseUrl: "http://192.168.1.100:54321",
+        appUrl: "http://192.168.1.100:54321",
         anonKey: null,
         serviceKey: null,
         dbPassword: null,

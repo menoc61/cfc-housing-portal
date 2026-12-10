@@ -5,7 +5,7 @@ import { SupportChat } from "@/components/support/support-chat";
 import { Badge } from "@/components/ui/badge";
 import { Empty } from "@/components/ui/empty";
 import { Tag } from "@/components/ui/tag";
-import { listSupportConversations } from "@/server/queries/support";
+import { listSupportContacts, listSupportConversations } from "@/server/queries/support";
 import { getServerProfile } from "@/server/auth/profile";
 
 export const dynamic = "force-dynamic";
@@ -23,15 +23,31 @@ export default async function SupportConsolePage({
 }: {
   searchParams: Promise<{ dossier?: string }>;
 }) {
-  const [profile, params, result] = await Promise.all([
+  const [profile, params, result, contactResult] = await Promise.all([
     getServerProfile().catch(() => null),
     searchParams,
     listSupportConversations(),
+    listSupportContacts(),
   ]);
 
   const conversations = result.ok ? result.conversations : [];
+  const contacts = contactResult.ok ? contactResult.contacts : [];
   const selectedId = params.dossier ?? conversations[0]?.dossierId ?? null;
-  const selected = conversations.find((item) => item.dossierId === selectedId) ?? null;
+  const existingConversation = conversations.find((item) => item.dossierId === selectedId) ?? null;
+  const selectedContact = profile?.role === "GESTIONNAIRE"
+    ? contacts.find((item) => item.dossierId === selectedId)
+    : undefined;
+  const selected = existingConversation ?? (selectedContact ? {
+    dossierId: selectedContact.dossierId,
+    ducCode: selectedContact.ducCode,
+    citizenName: selectedContact.citizenName,
+    messageCount: 0,
+    lastMessageAt: "",
+    lastMessagePreview: "",
+    hasAttachment: false,
+    stepCode: null,
+    documentId: null,
+  } : null);
 
   return (
     <div className="flex h-full min-h-[calc(100vh-6rem)] flex-col gap-4">
@@ -56,11 +72,44 @@ export default async function SupportConsolePage({
             Conversations
           </p>
 
+          {profile?.role === "GESTIONNAIRE" ? (
+            <section className="border-b border-border/60">
+              <h2 className="px-3 pb-1 pt-3 text-[10.5px] font-semibold uppercase tracking-wide text-muted-foreground">
+                Démarrer une conversation
+              </h2>
+              {!contactResult.ok ? (
+                <p role="alert" className="px-3 pb-3 text-xs text-destructive">{contactResult.error}</p>
+              ) : contacts.length ? (
+                <ul className="max-h-56 overflow-y-auto px-2 pb-2">
+                  {contacts.map((contact) => {
+                    const active = contact.dossierId === selectedId;
+                    return (
+                      <li key={contact.dossierId}>
+                        <Link
+                          href={`/portail-cfc/support?dossier=${contact.dossierId}`}
+                          aria-current={active ? "true" : undefined}
+                          className={`block rounded-md px-2 py-1.5 transition-colors hover:bg-muted/50 ${active ? "bg-muted/70" : ""}`}
+                        >
+                          <span className="block truncate text-xs font-medium text-foreground">{contact.citizenName}</span>
+                          <span className="block truncate text-[10px] text-muted-foreground">{contact.ducCode}</span>
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <p className="px-3 pb-3 text-xs text-muted-foreground">Aucun emprunteur ne vous est actuellement attribué.</p>
+              )}
+            </section>
+          ) : null}
+
           {conversations.length === 0 ? (
             <div className="p-3">
-              <Empty title="Aucune conversation" />
+              <Empty title="Aucune conversation reçue" />
               <p className="mt-2 text-xs text-muted-foreground">
-                Les messages échangés avec les emprunteurs apparaîtront ici.
+                {profile?.role === "GESTIONNAIRE"
+                  ? "Sélectionnez un emprunteur ci-dessus pour lui envoyer le premier message."
+                  : "Les messages échangés avec les emprunteurs apparaîtront ici."}
               </p>
             </div>
           ) : (

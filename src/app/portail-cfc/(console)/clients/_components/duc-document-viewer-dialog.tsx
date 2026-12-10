@@ -147,6 +147,10 @@ export function DucDocumentViewerDialog({
           <p role="status" className="border-t px-6 py-3 text-xs text-muted-foreground">
             {decisionError}
           </p>
+        ) : decisionOptions ? (
+          <p role="status" className="border-t px-6 py-3 text-xs text-muted-foreground">
+            Aucune modification de statut n’est autorisée pour cette pièce à cette étape du dossier.
+          </p>
         ) : null}
       </DialogContent>
     </Dialog>

@@ -11,6 +11,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { ViewModeToggle, type ViewMode } from "@/components/ui/view-mode-toggle";
+import { TablePagination } from "@/components/data-table/table-pagination";
+import { useTablePagination } from "@/components/data-table/use-table-pagination";
 import {
   assignStaffRoleAction,
   inviteStaffUserAction,
@@ -34,6 +36,8 @@ export function StaffDirectory({ directory }: { directory: AdminStaffDirectory }
     () => filterAdminStaffAccounts(directory.users, { query, role, status }),
     [directory.users, query, role, status],
   );
+  const pagination = useTablePagination(filtered.length, JSON.stringify([query, role, status]));
+  const pageUsers = filtered.slice(pagination.startIndex, pagination.endIndex);
 
   const announce = (result: AdminStaffActionResult) => {
     if (result.ok) {
@@ -116,7 +120,7 @@ export function StaffDirectory({ directory }: { directory: AdminStaffDirectory }
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((user) => (
+                {pageUsers.map((user) => (
                   <tr key={user.id} className="border-t border-line-strong align-middle">
                     <td className="px-3 py-2.5"><StaffIdentity user={user} /></td>
                     <td className="px-3 py-2.5"><StaffAssignment user={user} directory={directory} onResult={announce} /></td>
@@ -130,7 +134,7 @@ export function StaffDirectory({ directory }: { directory: AdminStaffDirectory }
           </div>
         ) : (
           <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
-            {filtered.map((user) => (
+            {pageUsers.map((user) => (
               <article key={user.id} className="space-y-3 rounded-md border border-line-strong bg-background p-3">
                 <div className="flex items-start justify-between gap-3">
                   <StaffIdentity user={user} />
@@ -143,6 +147,7 @@ export function StaffDirectory({ directory }: { directory: AdminStaffDirectory }
             ))}
           </div>
         )}
+        <TablePagination totalRows={filtered.length} page={pagination.page} pageCount={pagination.pageCount} onPageChange={pagination.setPage} />
       </section>
     </div>
   );

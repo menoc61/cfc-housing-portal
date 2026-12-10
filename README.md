@@ -211,6 +211,86 @@ npm test
 
 Production : **<https://cfc-housing-portal-sooty.vercel.app>**.
 
+### Docker (livraison client sans secrets)
+
+L'image Docker est construite de manière multi-étapes en mode `standalone`.
+Les variables publiques `NEXT_PUBLIC_*` sont injectées au **build** ; tous les
+secrets serveur (`SUPABASE_SERVICE_ROLE_KEY`, clés SMTP/Resend) sont fournis
+uniquement au **runtime** par le client via un fichier `.env`.
+
+#### 1. Construire l'image Docker
+
+Renseignez uniquement les variables publiques via `--build-arg` (jamais de
+secrets au build) :
+
+```bash
+docker build \
+  --build-arg NEXT_PUBLIC_SUPABASE_URL="https://votre-projet.supabase.co" \
+  --build-arg NEXT_PUBLIC_SUPABASE_ANON_KEY="votre-cle-publique-anon" \
+  --build-arg NEXT_PUBLIC_SITE_URL="https://portail.votre-domaine.cm" \
+  -t cfc-housing-portal:latest .
+```
+
+> Vérifiez qu'aucun secret n'est présent dans les couches de l'image finale :
+>
+> ```bash
+> docker history --no-trunc cfc-housing-portal:latest
+> ```
+
+#### 2. Préparer le fichier `.env` client
+
+Copiez le modèle [`.env.example`](./.env.example) vers `.env` et remplacez les
+valeurs fictives par vos propres secrets serveur :
+
+```bash
+cp .env.example .env
+```
+
+Renseignez au minimum dans `.env` :
+
+- `SUPABASE_SERVICE_ROLE_KEY` : clé `service_role` de votre projet Supabase
+  (strictement serveur, ne jamais partager ni committer) ;
+- `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
+  `NEXT_PUBLIC_SITE_URL` : valeurs correspondant à votre environnement ;
+- `RESEND_API_KEY` / `SMTP_*` : identifiants de messagerie si les notifications
+  e-mail sont activées (laisser vide sinon).
+
+#### 3. Lancer le conteneur avec Docker Compose (livraison client)
+
+Le fichier [`docker-compose.client.yml`](./docker-compose.client.yml) utilise
+l'image déjà construite (`cfc-housing-portal:latest`), monte le fichier `.env`
+via `env_file` et expose le port `3003` vers `3000` :
+
+```bash
+# Si l'image a été livrée sous forme d'archive .tar :
+docker load -i cfc-housing-portal.tar
+
+# Démarrer le conteneur avec la configuration client :
+docker compose -f docker-compose.client.yml --env-file .env up -d
+```
+
+L'application est alors accessible sur `http://localhost:3003` (derrière votre
+reverse proxy HTTPS en production).
+
+> **Important (Supabase Cloud / environnement client dédié)** : les variables
+> `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` et
+> `NEXT_PUBLIC_SITE_URL` étant inlinées dans le bundle au moment du build, un
+> changement de projet Supabase exige de **reconstruire l'image** avec vos
+> propres `--build-arg` (étape 1 ci-dessus). Le fichier `.env` au démarrage ne
+> met à jour que les secrets serveur (`SUPABASE_SERVICE_ROLE_KEY`, SMTP/Resend).
+
+#### Développement local Docker (avec Supabase sur l'hôte)
+
+Pour tester l'image conteneurisée contre une pile Supabase locale lancée sur la
+machine hôte (`127.0.0.1:54321`), utilisez [`docker-compose.yml`](./docker-compose.yml)
+qui injecte `http://host.docker.internal:54321` au build et mappe
+`host.docker.internal:host-gateway` :
+
+```bash
+docker compose build --no-cache
+docker compose up -d
+```
+
 ### Vercel
 
 ```bash

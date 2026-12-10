@@ -1,18 +1,26 @@
 "use client";
 
 import * as React from "react";
-import { AlertCircle, Check, CircleDashed, Clock, FileText } from "lucide-react";
+import { AlertCircle, Check, CircleDashed, Clock, Eye, FileText } from "lucide-react";
 
 import { DocumentUploader, type UploadedDocument } from "@/components/upload/document-uploader";
 import type { ChecklistItem, ChecklistStatus } from "@/domain/entities/services";
 import type { IndexedStep } from "@/domain/workflows/tracking";
 import { formatBytes } from "@/components/upload/storage";
+import { Button } from "@/components/ui/button";
+import { CitizenDocumentViewer } from "./citizen-document-viewer";
+import { OfferLetterCard } from "./offer-letter-card";
+import type { CitizenOfferLetter } from "@/domain/entities/citizen-space";
 
 type DocumentDropzoneProps = {
   dossierId: string;
   ducId: string;
   checklist: ChecklistItem[];
   steps: IndexedStep[];
+  offerLetter?: CitizenOfferLetter | null;
+  committeeDecision?: "approve" | "reject" | "adjourn" | null;
+  readOnly?: boolean;
+  phaseLocked?: boolean;
 };
 
 const STATUS_META: Record<
@@ -35,7 +43,7 @@ const STATUS_META: Record<
     className: "bg-blue-100 text-blue-800",
   },
   uploaded: {
-    label: "Déposée — en revue",
+    label: "Déposée — en attente de vérification",
     icon: Clock,
     className: "bg-amber-100 text-amber-800",
   },
@@ -61,8 +69,13 @@ export default function DocumentDropzone({
   ducId,
   checklist,
   steps,
+  offerLetter,
+  committeeDecision,
+  readOnly = false,
+  phaseLocked = false,
 }: DocumentDropzoneProps) {
   const [newUploads, setNewUploads] = React.useState<Record<string, UploadedDocument>>({});
+  const [viewing, setViewing] = React.useState<ChecklistItem | null>(null);
 
   const handleUploaded = React.useCallback(
     (docTypeCode: string, document: UploadedDocument) => {
@@ -91,10 +104,19 @@ export default function DocumentDropzone({
         </div>
       </section>
 
+      {committeeDecision ? <section aria-label="Décision finale du comité" className={`rounded-lg border p-4 ${committeeDecision === "approve" ? "border-emerald-300 bg-emerald-50/50" : committeeDecision === "reject" ? "border-rose-300 bg-rose-50/50" : "border-amber-300 bg-amber-50/50"}`}>
+        <h3 className="text-sm font-semibold">Décision finale du comité</h3>
+        <p className="mt-1 text-sm">{committeeDecision === "approve" ? "Accord favorable" : committeeDecision === "reject" ? "Rejet défavorable — demande clôturée" : "Ajourné avec motif"}</p>
+      </section> : null}
+
+      {offerLetter ? <OfferLetterCard letter={offerLetter} dossierCode={ducId} /> : null}
+
+      {phaseLocked ? <p className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">Le dépôt de pièces est suspendu pendant la phase 3 de décision du comité.</p> : null}
+
       <section aria-labelledby="citizen-documents-heading" className="space-y-3">
         <div>
           <h3 id="citizen-documents-heading" className="text-base font-semibold">
-            Pièces demandées
+            Mes pièces
           </h3>
           <p className="text-sm text-muted-foreground">
             La liste et les statuts proviennent du catalogue et du dossier CFC.
@@ -109,6 +131,7 @@ export default function DocumentDropzone({
           <div className="grid gap-3 md:grid-cols-2">
             {checklist.map((item) => {
               const localUpload = newUploads[item.docTypeCode];
+              const documentId = localUpload?.documentId ?? item.documentId;
               const status = localUpload ? "uploaded" : item.status;
               const meta = STATUS_META[status];
               const Icon = meta.icon;
@@ -137,18 +160,38 @@ export default function DocumentDropzone({
                     {item.stageLabel}
                     {item.required ? " · Obligatoire" : " · Facultative"}
                   </p>
-
-                  {localUpload ? (
-                    <p className="truncate rounded-md bg-muted/50 px-3 py-2 text-xs">
-                      {localUpload.filename} · {formatBytes(localUpload.sizeBytes)}
-                    </p>
-                  ) : item.uploadedAt ? (
-                    <p className="text-xs text-muted-foreground">
-                      Déposée le {new Date(item.uploadedAt).toLocaleDateString("fr-FR")}
+                  {item.statusNote ? (
+                    <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                      Motif du gestionnaire : {item.statusNote}
                     </p>
                   ) : null}
 
-                  {mayUpload ? (
+                  {localUpload ? (
+                    <div className="flex items-center justify-between gap-2 rounded-md bg-muted/50 px-3 py-2">
+                      <p className="truncate text-xs">
+                        {localUpload.filename} · {formatBytes(localUpload.sizeBytes)}
+                      </p>
+                      {documentId ? (
+                        <Button type="button" size="icon-sm" variant="ghost" aria-label={`Voir ${item.label}`} title={`Voir ${item.label}`} onClick={() => setViewing({ ...item, fileName: localUpload.filename, mimeType: localUpload.mimeType })}>
+                          <Eye className="size-4" aria-hidden />
+                        </Button>
+                      ) : null}
+                    </div>
+                  ) : item.uploadedAt ? (
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs text-muted-foreground">
+                        Déposée le {new Date(item.uploadedAt).toLocaleDateString("fr-FR")}
+                        {item.fileName ? ` · ${item.fileName}` : ""}
+                      </p>
+                      {documentId ? (
+                        <Button type="button" size="icon-sm" variant="ghost" aria-label={`Voir ${item.label}`} title={`Voir ${item.label}`} onClick={() => setViewing(item)}>
+                          <Eye className="size-4" aria-hidden />
+                        </Button>
+                      ) : null}
+                    </div>
+                  ) : null}
+
+                  {mayUpload && !readOnly ? (
                     <DocumentUploader
                       dossierId={dossierId}
                       docTypeCode={item.docTypeCode}
@@ -164,6 +207,15 @@ export default function DocumentDropzone({
           </div>
         )}
       </section>
+
+      <CitizenDocumentViewer
+        documentId={viewing?.documentId ?? null}
+        documentName={viewing?.label ?? "Document"}
+        fileName={viewing?.fileName}
+        mimeType={viewing?.mimeType}
+        open={viewing !== null}
+        onOpenChange={(open) => { if (!open) setViewing(null); }}
+      />
 
       <section aria-labelledby="citizen-progress-heading" className="space-y-3">
         <div>

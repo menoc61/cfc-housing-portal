@@ -13,6 +13,7 @@ import {
 
 export type KycQueueEntry = {
   citizenId: string;
+  ducCode: string | null;
   fullName: string | null;
   email: string | null;
   phone: string | null;
@@ -87,10 +88,28 @@ export async function listKycQueueAction(): Promise<KycQueueResult> {
   if (error) return { ok: false, error: error.message };
 
   const rows = (data ?? []) as CitizenRow[];
+  const dossiersByCitizen = new Map<string, string>();
+  const citizenIds = rows.map((row) => row.id);
+  if (citizenIds.length > 0) {
+    const { data: dossierRows, error: dossierError } = await supabase
+      .from("dossiers")
+      .select("citizen_id, duc_code, created_at")
+      .in("citizen_id", citizenIds)
+      .is("deleted_at", null)
+      .order("created_at", { ascending: false });
+    if (dossierError) return { ok: false, error: "Les numéros DUC de la file KYC sont indisponibles." };
+    for (const dossier of dossierRows ?? []) {
+      if (typeof dossier.citizen_id === "string" && typeof dossier.duc_code === "string" && !dossiersByCitizen.has(dossier.citizen_id)) {
+        dossiersByCitizen.set(dossier.citizen_id, dossier.duc_code);
+      }
+    }
+  }
+
   const entries: KycQueueEntry[] = rows.map((row) => {
     const state = (VALID_STATES.has(row.kyc_state) ? row.kyc_state : "pre_boarding") as KycState;
     return {
       citizenId: row.id,
+      ducCode: dossiersByCitizen.get(row.id) ?? null,
       fullName: row.full_name,
       email: row.email,
       phone: row.phone,

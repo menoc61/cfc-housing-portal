@@ -46,7 +46,10 @@ async function resolveActor(): Promise<UploadActor> {
   return {
     id: profile.actorId,
     role,
-    capabilities: profile.capabilities ?? [],
+    // Citizen profiles use the role's default capability set. Keep `undefined`
+    // here so `hasCapability` can fall back to CITIZEN_CAPABILITIES; an empty
+    // array is an explicit deny-all override and would block every upload.
+    capabilities: profile.capabilities,
     agencyId: profile.agencyId,
     isDiaspora: role === "DIASPORA",
   };

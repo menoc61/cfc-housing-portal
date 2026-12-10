@@ -10,6 +10,7 @@ import "server-only";
 
 import { isCapability, type Capability } from "@/domain/policies/capabilities";
 import { type AuthProfile, ROLE_LABELS, isStaffRole } from "@/lib/auth-data";
+import { rewriteSupabaseUrlForBrowser } from "@/server/env";
 import { createServerSupabaseClient } from "@/server/supabase/server";
 
 export { resolveLandingPathForUser } from "@/server/auth/landing";
@@ -56,7 +57,7 @@ async function getOwnAvatarUrl(
   const { data } = await supabase.storage
     .from("profile-avatars")
     .createSignedUrl(media.avatar_path, 300);
-  return data?.signedUrl ?? null;
+  return data?.signedUrl ? rewriteSupabaseUrlForBrowser(data.signedUrl) : null;
 }
 
 async function getAssignedCapabilities(

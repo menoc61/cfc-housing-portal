@@ -32,6 +32,7 @@ const statusBadgeColors: Record<ClientItem["status"], string> = {
   "En Examen": "bg-amber-500/10 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300 border-transparent",
   "Pièces Manquantes": "bg-rose-500/10 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300 border-transparent",
   Mainlevée: "bg-slate-500/10 text-slate-700 dark:bg-slate-500/15 dark:text-slate-300 border-transparent",
+  Clôturé: "bg-rose-500/10 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300 border-transparent",
 };
 
 export function ClientDetailView({
@@ -48,6 +49,7 @@ export function ClientDetailView({
   canDecideNameCorrection?: boolean;
 }) {
   const client = initialClient;
+  const terminal = client.committeeDecision === "reject" || client.status === "Clôturé";
   const [activeTab, setActiveTab] = React.useState<"info" | "docs" | "finance" | "history">("info");
 
   return (
@@ -66,6 +68,25 @@ export function ClientDetailView({
         <ChevronRight className="size-3 text-muted-foreground/40" />
         <span className="text-foreground font-mono font-semibold">{client.ducId}</span>
       </div>
+
+      {client.committeeDecision ? <section className="rounded-xl border bg-card p-4 shadow-sm" aria-label="Décision du comité et notification de prêt">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div><h2 className="text-sm font-semibold">Décision du comité</h2>
+            <p className="mt-1 text-sm">{client.committeeDecision === "approve" ? "Accord favorable" : client.committeeDecision === "reject" ? "Rejet défavorable · dossier clôturé" : "Ajourné avec motif"}</p>
+            {client.committeeDecisionReason ? <p className="mt-1 text-xs text-muted-foreground">Motif : {client.committeeDecisionReason}</p> : null}
+          </div>
+          {client.offerLetter ? <div className="min-w-[280px] flex-1 rounded-lg border border-emerald-300 bg-emerald-50/50 p-3 dark:bg-emerald-950/20">
+            <h3 className="text-sm font-semibold">Lettre d’accord de prêt</h3>
+            <p className="mt-1 text-xs">Générée le {new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeStyle: "short" }).format(new Date(client.offerLetter.generatedAt))}</p>
+            <p className="mt-1 text-xs">{client.offerLetter.viewedAt ? `Consultée le ${new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeStyle: "short" }).format(new Date(client.offerLetter.viewedAt))}` : "Pas encore consultée"}</p>
+            <p className="mt-1 text-xs font-medium">{client.offerLetter.acceptedAt ? `${client.name} a accepté le ${new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeStyle: "short" }).format(new Date(client.offerLetter.acceptedAt))}` : "Acceptation en attente"}</p>
+            <details className="mt-2"><summary className="cursor-pointer text-xs font-medium">Afficher les conditions de l’offre</summary>
+              <dl className="mt-2 grid gap-1 text-xs sm:grid-cols-2">{Object.entries(client.offerLetter.contents).map(([key, value]) => <div key={key}><dt className="text-muted-foreground">{key}</dt><dd className="font-medium">{String(value ?? "—")}</dd></div>)}</dl>
+            </details>
+            <p className="mt-2 text-[11px] text-muted-foreground">Le document est disponible dans l’onglet Documents DUC.</p>
+          </div> : null}
+        </div>
+      </section> : null}
 
       {/* 2. Top Header Section (Style Nike Air Max: Title, Reference, Status, Price + Barcode Widget) */}
       <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
@@ -110,7 +131,7 @@ export function ClientDetailView({
         </div>
       </div>
 
-      {assignmentControl ? (
+      {assignmentControl && !terminal ? (
         <DossierAssignmentPanel
           dossierId={client.id}
           dossierCode={client.ducId}
@@ -124,14 +145,14 @@ export function ClientDetailView({
           <h2 className="text-sm font-semibold">Demandes de correction KYC indisponibles</h2>
           <p className="mt-1 text-xs text-muted-foreground">{correctionRequestError}</p>
         </section>
-      ) : correctionRequests.map((request) => (
+      ) : !terminal ? correctionRequests.map((request) => (
         <NameCorrectionReviewPanel
           key={request.id}
           currentName={client.name}
           request={request}
           canDecide={canDecideNameCorrection}
         />
-      ))}
+      )) : null}
 
       {/* 3. Underlined Horizontal Tabs & Edit Button (Style Nike Air Max) */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border/30 pb-px">
@@ -309,7 +330,7 @@ export function ClientDetailView({
                       className={`text-[10px] rounded-md font-medium h-5 px-2 border-transparent ${
                         v.decision === "Favorable"
                           ? "bg-emerald-500/10 text-emerald-700"
-                          : v.decision === "Réserves"
+                          : v.decision === "Réserves" || v.decision === "Rejet défavorable"
                           ? "bg-rose-500/10 text-rose-700"
                           : "bg-amber-500/10 text-amber-700"
                       }`}

@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { AlertCircle, ArrowRight, Loader2, ShieldCheck } from "lucide-react";
+import { AlertCircle, ArrowRight, Loader2, Search, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 
 import { Tag } from "@/components/ui/tag";
@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { advanceKycAction, listKycQueueAction, type KycQueueEntry } from "@/server/actions/kyc";
 import { KYC_STATE_LABELS, type KycState } from "@/domain/workflows/kyc";
 import { formatPhone } from "@/domain/entities/phone";
+import { Input } from "@/components/ui/input";
 
 const STATE_TONE: Record<KycState, "neutral" | "blue" | "amber" | "green" | "red" | "purple" | "teal"> = {
   pre_boarding: "neutral",
@@ -51,6 +52,7 @@ export function KycValidationQueue() {
   );
   const [loading, setLoading] = React.useState(true);
   const [pendingId, setPendingId] = React.useState<string | null>(null);
+  const [search, setSearch] = React.useState("");
   const [note, setNote] = React.useState<Record<string, string>>({});
 
   const refresh = React.useCallback(() => {
@@ -93,6 +95,9 @@ export function KycValidationQueue() {
       refresh();
     });
   };
+  const query = search.trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("fr");
+  const visibleEntries = entries.filter((entry) => [entry.fullName ?? "", entry.ducCode ?? ""]
+    .some((value) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("fr").includes(query)));
   if (loading) {
     return (
       <div className="flex items-center gap-2 p-6 text-sm text-muted-foreground">
@@ -129,13 +134,34 @@ export function KycValidationQueue() {
         </p>
       )}
 
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div className="relative w-full sm:max-w-md">
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+          <Input
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Rechercher par nom ou numéro DUC"
+            aria-label="Rechercher un dossier KYC par nom ou numéro DUC"
+            className="pl-9"
+          />
+        </div>
+        <span className="text-xs text-muted-foreground" aria-live="polite">
+          {visibleEntries.length} résultat{visibleEntries.length === 1 ? "" : "s"}
+        </span>
+      </div>
+
       {entries.length === 0 ? (
         <p className="p-6 text-sm text-muted-foreground">
           Aucun dossier citoyen à contrôler pour l&apos;instant.
         </p>
+      ) : visibleEntries.length === 0 ? (
+        <p className="rounded-md border border-line-strong p-6 text-sm text-muted-foreground">
+          Aucun dossier KYC ne correspond à cette recherche.
+        </p>
       ) : (
         <ul className="flex flex-col divide-y divide-line-strong rounded-md border border-line-strong">
-          {entries.map((entry) => (
+          {visibleEntries.map((entry) => (
             <li key={entry.citizenId} className="flex flex-col gap-2.5 px-3 py-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex min-w-0 flex-col">
@@ -143,6 +169,7 @@ export function KycValidationQueue() {
                     {entry.fullName ?? "Emprunteur sans nom"}
                   </span>
                   <span className="truncate caption-style text-soft">
+                    {entry.ducCode ? `${entry.ducCode} · ` : ""}
                     {entry.email ?? "—"} · {entry.phone ? formatPhone(entry.phone) : "—"}
                     {entry.isDiaspora ? " · non-résident" : ""}
                     {entry.affiliation ? ` · ${entry.affiliation}` : ""}

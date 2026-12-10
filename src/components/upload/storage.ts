@@ -53,6 +53,7 @@ export {
   resolveCitizenDossierAction,
   resolveDossierIdAction,
 } from "../../server/storage/actions";
+export { canDeleteOfferLetterDocumentAction, deleteOfferLetterDocumentAction } from "../../server/actions/loan-offer-letter";
 
 export type {
   ActionResult,

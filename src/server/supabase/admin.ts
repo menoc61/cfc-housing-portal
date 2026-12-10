@@ -14,7 +14,7 @@ import "server-only";
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
-import { requirePublicEnv, requireServiceRoleKey } from "@/server/env";
+import { getServerSupabaseUrl, requireServiceRoleKey } from "@/server/env";
 
 let adminClient: SupabaseClient | undefined;
 
@@ -22,10 +22,10 @@ let adminClient: SupabaseClient | undefined;
 export function getAdminClient(): SupabaseClient {
   if (adminClient) return adminClient;
 
-  const env = requirePublicEnv();
+  const supabaseUrl = getServerSupabaseUrl();
   const serviceRoleKey = requireServiceRoleKey();
 
-  adminClient = createClient(env.NEXT_PUBLIC_SUPABASE_URL, serviceRoleKey, {
+  adminClient = createClient(supabaseUrl, serviceRoleKey, {
     auth: {
       autoRefreshToken: false,
       persistSession: false,

@@ -10,6 +10,7 @@ import {
   type AdminStaffAccountRow,
 } from "@/domain/entities/admin-user";
 import { getServerProfile } from "@/server/auth/profile";
+import { rewriteSupabaseUrlForBrowser } from "@/server/env";
 import { createServerSupabaseClient } from "@/server/supabase/server";
 
 export type AdminStaffDirectoryResult =
@@ -81,7 +82,7 @@ export async function getAdminStaffDirectory(): Promise<AdminStaffDirectoryResul
     const { data } = await supabase.storage
       .from("profile-avatars")
       .createSignedUrl(row.avatar_path, 3600);
-    if (data?.signedUrl) avatarUrls.set(row.id, data.signedUrl);
+    if (data?.signedUrl) avatarUrls.set(row.id, rewriteSupabaseUrlForBrowser(data.signedUrl));
   }));
 
   return {

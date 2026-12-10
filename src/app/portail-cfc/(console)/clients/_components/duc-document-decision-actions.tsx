@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Check, LoaderCircle, X } from "lucide-react";
+import { Check, Clock3, LoaderCircle, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -22,16 +22,17 @@ export function DucDocumentDecisionActions({
   onComplete,
 }: DucDocumentDecisionActionsProps) {
   const [rejectOpen, setRejectOpen] = React.useState(false);
+  const [reviewOpen, setReviewOpen] = React.useState(false);
   const [note, setNote] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
   const [saving, setSaving] = React.useState(false);
 
   if (!canValidate && !canReject) return null;
 
-  const decide = async (decision: "validated" | "rejected") => {
-    const rejectionNote = note.trim();
-    if (decision === "rejected" && !rejectionNote) {
-      setError("Indiquez le motif du rejet.");
+  const decide = async (decision: "validated" | "rejected" | "under_review") => {
+    const decisionNote = note.trim();
+    if (decision !== "validated" && !decisionNote) {
+      setError(decision === "rejected" ? "Indiquez le motif du rejet." : "Indiquez le motif de la mise en revue.");
       return;
     }
 
@@ -41,7 +42,7 @@ export function DucDocumentDecisionActions({
       const result = await decideDossierDocumentAction({
         documentId,
         decision,
-        ...(decision === "rejected" ? { note: rejectionNote } : {}),
+        ...(decision !== "validated" ? { note: decisionNote } : {}),
       });
       if (!result.ok) {
         setError(result.error);
@@ -66,23 +67,36 @@ export function DucDocumentDecisionActions({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {canValidate ? (
-            <Button
-              type="button"
-              size="sm"
-              onClick={() => void decide("validated")}
-              disabled={saving}
-              title="Valider cette pièce dans l’étape en cours"
-            >
-              {saving ? <LoaderCircle aria-hidden className="size-3.5 animate-spin" /> : <Check aria-hidden className="size-3.5" />}
-              Valider la pièce
-            </Button>
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => { setRejectOpen(false); setReviewOpen((open) => !open); setError(null); }}
+                disabled={saving}
+                aria-expanded={reviewOpen}
+              >
+                <Clock3 aria-hidden className="size-3.5" />
+                {reviewOpen ? "Annuler" : "Mettre en revue"}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => void decide("validated")}
+                disabled={saving}
+                title="Valider cette pièce dans l’étape en cours"
+              >
+                {saving ? <LoaderCircle aria-hidden className="size-3.5 animate-spin" /> : <Check aria-hidden className="size-3.5" />}
+                Valider la pièce
+              </Button>
+            </>
           ) : null}
           {canReject ? (
             <Button
               type="button"
               variant="destructive"
               size="sm"
-              onClick={() => { setError(null); setRejectOpen((open) => !open); }}
+              onClick={() => { setReviewOpen(false); setError(null); setRejectOpen((open) => !open); }}
               disabled={saving}
               aria-expanded={rejectOpen}
             >
@@ -123,6 +137,35 @@ export function DucDocumentDecisionActions({
             >
               {saving ? <LoaderCircle aria-hidden className="size-3.5 animate-spin" /> : null}
               Confirmer le rejet
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
+      {reviewOpen ? (
+        <div className="flex flex-col gap-3 rounded-md border bg-background p-3">
+          <Field
+            label="Motif de la mise en revue"
+            htmlFor={`document-review-${documentId}`}
+            required
+            hint="Le motif sera visible par l’emprunteur dans Mes pièces."
+            error={error && !note.trim() ? error : undefined}
+          >
+            <Textarea
+              id={`document-review-${documentId}`}
+              value={note}
+              onChange={(event) => setNote(event.target.value)}
+              aria-invalid={Boolean(error && !note.trim())}
+              disabled={saving}
+              rows={3}
+              maxLength={1000}
+              placeholder="Précisez les vérifications en cours…"
+            />
+          </Field>
+          <div className="flex justify-end">
+            <Button type="button" size="sm" onClick={() => void decide("under_review")} disabled={saving}>
+              {saving ? <LoaderCircle aria-hidden className="size-3.5 animate-spin" /> : null}
+              Confirmer la mise en revue
             </Button>
           </div>
         </div>

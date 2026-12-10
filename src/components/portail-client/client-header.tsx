@@ -15,7 +15,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Calculator, FileText, FolderKanban, HelpCircle, ShieldCheck } from "lucide-react";
+import { Calculator, FileText, FolderKanban, HelpCircle, ShieldCheck, WalletCards } from "lucide-react";
 
 import { NotificationBell } from "@/components/notifications/notification-bell";
 import { PortalHeader } from "@/components/layout/portal-header";
@@ -28,6 +28,7 @@ import { cn } from "@/lib/utils";
 const TABS = [
   { href: "/portail-client", label: "Mon dossier", icon: FileText },
   { href: "/portail-client/demandes", label: "Mes demandes", icon: FolderKanban },
+  { href: "/portail-client/epargne", label: "Mon carnet d’épargne", icon: WalletCards },
   { href: "/simulator", label: "Simulateur", icon: Calculator },
   { href: "/tracking", label: "Suivi DUC", icon: ShieldCheck },
   { href: "/faq", label: "FAQ", icon: HelpCircle },

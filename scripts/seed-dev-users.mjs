@@ -14,7 +14,7 @@ import {
 import { loadLocalEnvironment } from "./lib/local-env-loading.mjs";
 import { resolveUserSeedConfig } from "./lib/seed-environment.mjs";
 
-const SEED_TARGET = process.env.CFC_SEED_TARGET?.trim() || "local";
+const SEED_TARGET = process.env.CFC_SEED_TARGET?.trim() || process.env.SEED_TARGET?.trim() || "local";
 if (SEED_TARGET === "local") {
   loadLocalEnvironment(process.cwd());
   try {
@@ -107,12 +107,13 @@ async function findUserByEmail(email) {
 async function ensureUser(email, appMetadata) {
   const existing = await findUserByEmail(email);
   if (existing) {
-    await admin.auth.admin.updateUserById(existing.id, {
+    const { error } = await admin.auth.admin.updateUserById(existing.id, {
       password: DEV_PASSWORD,
       email_confirm: true,
       app_metadata: appMetadata,
     });
-    return existing.id;
+    if (error) throw error;
+    return { id: existing.id, existed: true };
   }
 
   const { data, error } = await admin.auth.admin.createUser({
@@ -122,7 +123,7 @@ async function ensureUser(email, appMetadata) {
     app_metadata: appMetadata,
   });
   if (error) throw error;
-  return data.user.id;
+  return { id: data.user.id, existed: false };
 }
 
 /**
@@ -240,10 +241,12 @@ async function seedDossier(citizen, citizenId, agency, staffByRegion, staffIds, 
     dossierId = data.id;
   } else {
     // Un dossier déjà provisionné est **remis à jour** : ses chiffres
-    // doivent continuer de dériver des règles de la plateforme.
+    // doivent continuer de dériver des règles de la plateforme, sans
+    // rétrograder sa phase courante (protégée par `guard_dossier_phase_update`).
+    const { current_phase: _currentPhase, current_step: _currentStep, ...updateInputs } = inputs;
     const { error } = await admin
       .from("dossiers")
-      .update(inputs)
+      .update(updateInputs)
       .eq("id", dossierId);
     if (error) throw error;
   }
@@ -962,6 +965,8 @@ async function main() {  const { data: roles, error: rolesError } = await admin
   if (documentPolicyError) throw documentPolicyError;
 
   const created = [];
+  const existingUsers = new Set();
+  const createdUsers = new Set();
   const staffIds = new Map();
   /** Région → agents GESTIONNAIRE actifs, en ordre stable pour les fixtures. */
   const staffByRegion = new Map();
@@ -973,11 +978,13 @@ async function main() {  const { data: roles, error: rolesError } = await admin
       continue;
     }
 
-    const userId = await ensureUser(member.email, {
+    const { id: userId, existed } = await ensureUser(member.email, {
       role: role.code,
       pole: role.pole_code,
       scope: role.scope,
     });
+    if (existed) existingUsers.add(member.email.toLowerCase());
+    else createdUsers.add(member.email.toLowerCase());
 
     const actorError = await assertOk(
       admin.from("actors").upsert(
@@ -1055,7 +1062,9 @@ async function main() {  const { data: roles, error: rolesError } = await admin
   }
 
   for (const citizen of CITIZENS) {
-    const userId = await ensureUser(citizen.email, { role: "CITIZEN" });
+    const { id: userId, existed } = await ensureUser(citizen.email, { role: "CITIZEN" });
+    if (existed) existingUsers.add(citizen.email.toLowerCase());
+    else createdUsers.add(citizen.email.toLowerCase());
     const citizenAgency = agencyByCode.get(citizen.agencyCode) ?? defaultAgency;
     const borrowerIdentity = buildDemoBorrowerIdentity(citizen.email);
 
@@ -1117,6 +1126,7 @@ async function main() {  const { data: roles, error: rolesError } = await admin
   ).size;
   const dossierCount = created.filter((row) => row.type === "emprunteur").length;
   console.log(`\n${staffCount} comptes staff, ${borrowerAccountCount} comptes emprunteur et ${dossierCount} demandes provisionnés :\n`);
+  console.log(`Idempotence : ${existingUsers.size} compte(s) existant(s) mis à jour, ${createdUsers.size} nouveau(x) compte(s) créé(s).`);
   console.table(created);
   if (seedConfig.name === "local") {
     console.log("\nMot de passe local stocké dans .env.local (CFC_DEV_PASSWORD).");

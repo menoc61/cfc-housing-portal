@@ -94,6 +94,7 @@ export const DOSSIER_FIELDS_BY_UPDATE_SCOPE: Record<UpdateScope, readonly string
   ],
   FINANCIAL: [
     "loan_amount",
+    "initial_contribution_amount",
     "rate",
     "duration",
     "duration_years",

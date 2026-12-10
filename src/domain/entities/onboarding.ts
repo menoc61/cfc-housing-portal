@@ -44,6 +44,10 @@ export const ONBOARDING_STEPS: ReadonlyArray<{
 export type OnboardingDraft = {
   /** Le service choisi : il commande les pièces exigées. */
   serviceCode: string | null;
+  /** Montant de crédit déclaré pour un service de crédit. */
+  loanAmount: number | null;
+  /** Apport initial déclaré, facultatif. */
+  initialContributionAmount: number | null;
   /** Le dossier ouvert par l'inscription — il reçoit les pièces déposées. */
   dossierId: string | null;
   /** Le nom du demandeur — il vient du compte. */
@@ -61,6 +65,8 @@ export { EMPTY_KYC_PROFILE, fromStoredProfile };
 
 export const EMPTY_DRAFT: OnboardingDraft = {
   serviceCode: null,
+  loanAmount: null,
+  initialContributionAmount: null,
   dossierId: null,
   fullName: "",
   phone: "",

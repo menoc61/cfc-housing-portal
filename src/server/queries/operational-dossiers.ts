@@ -30,11 +30,14 @@ function mapDossier(row: Row): OperationalDossier {
   return {
     id: text(row, "id", ""),
     ducCode: text(row, "duc_code"),
+    ...(typeof row.name === "string" ? { clientName: row.name } : {}),
     region: text(row, "region"),
     agency: text(row, "agency", text(row, "city", "—")),
     phaseCode: text(row, "current_phase"),
     status: text(row, "status"),
     updatedAt: typeof row.updated_at === "string" ? row.updated_at : null,
+    ...(Object.hasOwn(row, "loan_amount") ? { loanAmount: typeof row.loan_amount === "number" ? row.loan_amount : row.loan_amount == null ? null : Number(row.loan_amount) } : {}),
+    ...(Object.hasOwn(row, "initial_contribution_amount") ? { initialContributionAmount: typeof row.initial_contribution_amount === "number" ? row.initial_contribution_amount : row.initial_contribution_amount == null ? null : Number(row.initial_contribution_amount) } : {}),
     isDiaspora: row.is_diaspora === true,
   };
 }
@@ -50,15 +53,19 @@ export async function getOperationalDossiers({
   diasporaOnly = false,
   savingsOnly = false,
   pendingSavingsOnly = false,
+  includeClientName = false,
+  includeRequestAmounts = false,
 }: {
   dossierId?: string;
   phaseCodes?: readonly string[];
   diasporaOnly?: boolean;
   savingsOnly?: boolean;
   pendingSavingsOnly?: boolean;
+  includeClientName?: boolean;
+  includeRequestAmounts?: boolean;
 } = {}): Promise<OperationalDossiersResult> {
   const supabase = await createServerSupabaseClient();
-  const fields = "id, duc_code, region, agency, city, current_phase, status, updated_at, is_diaspora";
+  const fields = ["id", "duc_code", "region", "agency", "city", "current_phase", "status", "updated_at", "is_diaspora", ...(includeClientName ? ["name"] : []), ...(includeRequestAmounts ? ["loan_amount", "initial_contribution_amount"] : [])].join(", ");
   let query = supabase
     .from("dossiers")
     .select(fields)

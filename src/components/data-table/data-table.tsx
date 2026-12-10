@@ -16,6 +16,8 @@ import { cn } from "@/lib/utils";
 
 import type { DataColumn } from "./types";
 import { useDataTable } from "./use-data-table";
+import { TablePagination } from "./table-pagination";
+import { useTablePagination } from "./use-table-pagination";
 
 export interface DataTableProps<T> {
   /** Identifiant du tableau : il isole son état dans le store. */
@@ -85,6 +87,16 @@ export function DataTable<T>({
     columns,
     rows,
   });
+  const resetKey = JSON.stringify([state.search, state.sorts, state.filters, state.groupBy]);
+  const pagination = useTablePagination(filteredCount, resetKey);
+  let groupStart = 0;
+  const pageGroups = groups.map((group) => {
+    const start = groupStart;
+    groupStart += group.rows.length;
+    const from = Math.max(pagination.startIndex - start, 0);
+    const to = Math.min(pagination.endIndex - start, group.rows.length);
+    return { ...group, rows: from < to ? group.rows.slice(from, to) : [] };
+  }).filter((group) => group.rows.length > 0);
 
   const cell = React.useCallback(
     (row: T, column: DataColumn<T>): React.ReactNode => {
@@ -183,7 +195,7 @@ export function DataTable<T>({
               </TableCell>
             </TableRow>
           ) : (
-            groups.map((group) => (
+            pageGroups.map((group) => (
               <React.Fragment key={group.key || "all"}>
                 {state.groupBy ? (
                   <TableRow className={cn(rowClassName, "bg-muted/40")}>
@@ -230,6 +242,12 @@ export function DataTable<T>({
           )}
         </TableBody>
       </Table>
+      <TablePagination
+        totalRows={filteredCount}
+        page={pagination.page}
+        pageCount={pagination.pageCount}
+        onPageChange={pagination.setPage}
+      />
     </div>
   );
 }

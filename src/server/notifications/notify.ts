@@ -38,6 +38,7 @@ export type NotificationType =
   | "kyc.decision"
   | "document.requested"
   | "document.validated"
+  | "document.review"
   | "document.rejected"
   | "document.uploaded"
   | "committee.decision"
@@ -142,6 +143,10 @@ export const DOMAIN_EVENT_NOTIFICATIONS: Record<string, NotificationSignal> = {
   DOCUMENT_REJECTED: {
     type: "document.rejected",
     body: "Une pièce n'a pas été retenue : le motif est indiqué dans votre dossier.",
+  },
+  DOCUMENT_UNDER_REVIEW: {
+    type: "document.review",
+    body: "Votre conseiller examine cette pièce. Consultez Mes pièces pour voir le motif.",
   },
   DOCUMENT_UPLOADED: {
     type: "document.uploaded",

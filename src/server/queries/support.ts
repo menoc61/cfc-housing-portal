@@ -1,5 +1,6 @@
 import { getAdminClient } from "@/server/supabase/admin";
 import { createServerSupabaseClient } from "@/server/supabase/server";
+import { getServerProfile } from "@/server/auth/profile";
 
 /**
  * File de support de la console CFC — les conversations en cours.
@@ -36,6 +37,49 @@ export type SupportConversation = {
 export type SupportConversationsResult =
   | { ok: true; conversations: SupportConversation[] }
   | { ok: false; error: string };
+
+export type SupportContact = {
+  dossierId: string;
+  ducCode: string;
+  citizenName: string;
+};
+
+export type SupportContactsResult =
+  | { ok: true; contacts: SupportContact[] }
+  | { ok: false; error: string };
+
+/** Emprunteurs du portefeuille du gestionnaire, sans dépendre d'un fil existant. */
+export async function listSupportContacts(): Promise<SupportContactsResult> {
+  try {
+    const profile = await getServerProfile();
+    if (!profile) return { ok: false, error: "Session requise." };
+    if (profile.role !== "GESTIONNAIRE") return { ok: true, contacts: [] };
+
+    const supabase = await createServerSupabaseClient();
+    const { data, error } = await supabase
+      .from("dossiers")
+      .select("id, duc_code, name")
+      .eq("owner_user_id", profile.actorId)
+      .not("citizen_id", "is", null)
+      .is("deleted_at", null)
+      .order("name", { ascending: true });
+
+    if (error) return { ok: false, error: "Le portefeuille d’emprunteurs ne peut pas être chargé." };
+    return {
+      ok: true,
+      contacts: (data ?? []).map((row) => ({
+        dossierId: row.id,
+        ducCode: row.duc_code,
+        citizenName: row.name ?? "Emprunteur sans nom",
+      })),
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "Erreur inattendue.",
+    };
+  }
+}
 
 export async function listSupportConversations(): Promise<SupportConversationsResult> {
   try {

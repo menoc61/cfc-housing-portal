@@ -24,6 +24,7 @@ export type Capability =
   | "dossier:approve"
   | "dossier:export"
   | "dossier:assign"
+  | "dossier:phase:move"
   | "kyc:read"
   | "kyc:verify"
   | "kyc:decide"
@@ -34,6 +35,7 @@ export type Capability =
   | "document:validate"
   | "document:reject"
   | "savings:read"
+  | "savings:open"
   | "savings:credit"
   | "savings:debit"
   | "savings:validate"
@@ -49,6 +51,9 @@ export type Capability =
   | "loan_offer:create"
   | "loan_offer:issue"
   | "disbursement:read"
+  | "disbursement:create"
+  | "disbursement:validate"
+  | "disbursement:send"
   | "disbursement:release"
   | "disbursement:reconcile"
   | "recovery:read"
@@ -151,6 +156,7 @@ export const ALL_CAPABILITIES: readonly Capability[] = [
   "dossier:approve",
   "dossier:export",
   "dossier:assign",
+  "dossier:phase:move",
   "kyc:read",
   "kyc:verify",
   "kyc:decide",
@@ -161,6 +167,7 @@ export const ALL_CAPABILITIES: readonly Capability[] = [
   "document:validate",
   "document:reject",
   "savings:read",
+  "savings:open",
   "savings:credit",
   "savings:debit",
   "savings:validate",
@@ -176,6 +183,9 @@ export const ALL_CAPABILITIES: readonly Capability[] = [
   "loan_offer:create",
   "loan_offer:issue",
   "disbursement:read",
+  "disbursement:create",
+  "disbursement:validate",
+  "disbursement:send",
   "disbursement:release",
   "disbursement:reconcile",
   "recovery:read",

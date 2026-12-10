@@ -9,7 +9,7 @@ import { createServerClient } from "@supabase/ssr";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
 
-import { getPublicEnv } from "@/server/env";
+import { getAuthCookieName, getPublicEnv } from "@/server/env";
 
 export interface MiddlewareSession {
   /** Client Supabase branché sur les cookies de la requête, `null` si non configuré. */
@@ -35,10 +35,16 @@ export async function refreshSession(request: NextRequest): Promise<MiddlewareSe
     return { supabase: null, response, user: null };
   }
 
+  const serverSupabaseUrl =
+    process.env.SUPABASE_URL?.trim() || env.NEXT_PUBLIC_SUPABASE_URL;
+
   const supabase = createServerClient(
-    env.NEXT_PUBLIC_SUPABASE_URL,
+    serverSupabaseUrl,
     env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
     {
+      cookieOptions: {
+        name: getAuthCookieName(env.NEXT_PUBLIC_SUPABASE_URL),
+      },
       cookies: {
         getAll() {
           return request.cookies.getAll();

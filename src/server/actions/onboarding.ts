@@ -58,6 +58,8 @@ type DossierRow = {
   profession: string | null;
   employer: string | null;
   monthly_income: number | null;
+  loan_amount: number | null;
+  initial_contribution_amount: number | null;
   is_diaspora: boolean;
 };
 
@@ -87,7 +89,7 @@ export async function loadOnboardingDraft(dossierId: string): Promise<Onboarding
     supabase
       .from("dossiers")
       .select(
-        "id, duc_code, service_code, name, cni_raw, birth_date, phone, email, address, profession, employer, monthly_income, is_diaspora",
+        "id, duc_code, service_code, name, cni_raw, birth_date, phone, email, address, profession, employer, monthly_income, loan_amount, initial_contribution_amount, is_diaspora",
       )
       .eq("citizen_id", userId)
       .eq("id", dossierId)
@@ -133,6 +135,8 @@ export async function loadOnboardingDraft(dossierId: string): Promise<Onboarding
 
   return {
     serviceCode: dossier?.service_code ?? null,
+    loanAmount: dossier?.loan_amount ?? null,
+    initialContributionAmount: dossier?.initial_contribution_amount ?? null,
     dossierId: dossier?.id ?? null,
     fullName: profile?.full_name ?? dossier?.name ?? "",
     phone: profile?.phone ?? dossier?.phone ?? "",

@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DossierAssignmentPanel, type AssignmentControl } from "@/app/portail-cfc/(console)/clients/[id]/_components/dossier-assignment-panel";
 import type { OperationalDossier, OperationalEvent } from "@/domain/entities/operational-dossier";
+import { RequestAmountsForm } from "@/components/portail-cfc/request-amounts-form";
 
 function displayDate(value: string): string {
   const date = new Date(value);
@@ -14,6 +15,8 @@ function displayDate(value: string): string {
 }
 
 function eventLabel(value: string): string {
+  if (value === "DOSSIER_TRANSFERRED") return "Dossier transféré à un collaborateur";
+  if (value === "SAVINGS_ACCOUNT_OPENED") return "Carnet d’épargne ouvert";
   return value.replaceAll("_", " ").toLocaleLowerCase("fr").replace(/^./, (letter) => letter.toLocaleUpperCase("fr"));
 }
 
@@ -23,12 +26,14 @@ export function OperationalDossierDetail({
   returnHref = "/portail-cfc/dossiers",
   canOpenAssignedManagerProfile = false,
   assignmentControl,
+  canEditRequestAmounts = false,
 }: {
   dossier: OperationalDossier;
   events: OperationalEvent[];
   returnHref?: string;
   canOpenAssignedManagerProfile?: boolean;
   assignmentControl?: AssignmentControl;
+  canEditRequestAmounts?: boolean;
 }) {
   return (
     <article className="mx-auto max-w-4xl space-y-5">
@@ -70,6 +75,13 @@ export function OperationalDossierDetail({
 
       {assignmentControl ? (
         <DossierAssignmentPanel dossierId={dossier.id} dossierCode={dossier.ducCode} assignment={assignmentControl} />
+      ) : null}
+
+      {dossier.loanAmount !== undefined ? (
+        <section className="rounded-lg border bg-card p-5" aria-labelledby="request-amounts-heading">
+          <h2 id="request-amounts-heading" className="mb-3 text-sm font-semibold">Montants de la demande</h2>
+          {canEditRequestAmounts ? <RequestAmountsForm dossierId={dossier.id} loanAmount={dossier.loanAmount ?? null} initialContributionAmount={dossier.initialContributionAmount ?? null} /> : <dl className="grid gap-3 text-sm sm:grid-cols-2"><div><dt className="text-xs text-muted-foreground">Crédit sollicité</dt><dd className="mt-1 font-medium">{dossier.loanAmount == null ? "Non renseigné" : `${new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }).format(dossier.loanAmount)} FCFA`}</dd></div><div><dt className="text-xs text-muted-foreground">Apport initial</dt><dd className="mt-1 font-medium">{dossier.initialContributionAmount == null ? "Non renseigné" : `${new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }).format(dossier.initialContributionAmount)} FCFA`}</dd></div></dl>}
+        </section>
       ) : null}
 
       <section className="rounded-lg border bg-card p-5" aria-labelledby="history-heading">

@@ -1,0 +1,24 @@
+# Configuration de développement local Docker (Option A : séparation client/serveur).
+# Reconstruit l'image avec NEXT_PUBLIC_SUPABASE_URL pour le navigateur (127.0.0.1:54321)
+# tout en injectant SUPABASE_URL=http://host.docker.internal:54321 au serveur Next.js.
+# Usage : docker compose build --no-cache && docker compose up -d
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        - NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321
+        - NEXT_PUBLIC_SUPABASE_ANON_KEY=${NEXT_PUBLIC_SUPABASE_ANON_KEY}
+        - NEXT_PUBLIC_SITE_URL=http://localhost:3003
+    image: cfc-housing-portal:latest
+    container_name: cfc-housing-portal
+    ports:
+      - "3003:3000"
+    env_file:
+      - .env
+    environment:
+      - SUPABASE_URL=http://host.docker.internal:54321
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped

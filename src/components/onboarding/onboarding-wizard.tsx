@@ -274,6 +274,8 @@ export function OnboardingWizard({
           <ServicePicker
             services={services}
             dossierId={draft.dossierId}
+            initialLoanAmount={draft.loanAmount}
+            initialContributionAmount={draft.initialContributionAmount}
             onSuspended={() => {
               if (draft.dossierId) {
                 router.push(`/portail-client/demandes/${encodeURIComponent(draft.dossierId)}`);

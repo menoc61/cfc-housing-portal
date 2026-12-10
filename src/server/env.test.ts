@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { getSiteUrl } from "./env";
+import {
+  getAuthCookieName,
+  getServerSupabaseUrl,
+  getSiteUrl,
+  rewriteSupabaseUrlForBrowser,
+} from "./env";
 
 describe("getSiteUrl", () => {
   beforeEach(() => {
@@ -46,5 +51,44 @@ describe("getSiteUrl", () => {
     vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://portal.example.cm/path/");
 
     expect(getSiteUrl()).toBe("https://portal.example.cm");
+  });
+
+  it("allows loopback http URLs for local Docker production testing", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "http://localhost:3003/login");
+
+    expect(getSiteUrl()).toBe("http://localhost:3003");
+  });
+});
+
+describe("Docker client/server Supabase URL helpers", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("uses SUPABASE_URL on the server when provided and falls back to NEXT_PUBLIC_SUPABASE_URL", () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:54321");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "test-anon-key");
+    vi.stubEnv("SUPABASE_URL", "http://host.docker.internal:54321");
+
+    expect(getServerSupabaseUrl()).toBe("http://host.docker.internal:54321");
+
+    vi.stubEnv("SUPABASE_URL", "");
+    expect(getServerSupabaseUrl()).toBe("http://127.0.0.1:54321");
+  });
+
+  it("derives the same Supabase auth cookie name from the public URL", () => {
+    expect(getAuthCookieName("http://127.0.0.1:54321")).toBe("sb-127-auth-token");
+    expect(getAuthCookieName("https://xyzcompany.supabase.co")).toBe("sb-xyzcompany-auth-token");
+  });
+
+  it("rewrites signed storage URLs from internal Docker origin back to the browser origin", () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:54321");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "test-anon-key");
+    vi.stubEnv("SUPABASE_URL", "http://host.docker.internal:54321");
+
+    expect(
+      rewriteSupabaseUrlForBrowser("http://host.docker.internal:54321/storage/v1/object/sign/duc/a.pdf?token=abc"),
+    ).toBe("http://127.0.0.1:54321/storage/v1/object/sign/duc/a.pdf?token=abc");
   });
 });

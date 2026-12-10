@@ -21,12 +21,12 @@ describe("resolveLocalStackCredentials", () => {
   it("reads local credentials from Supabase CLI env output", () => {
     assert.deepEqual(
       resolveLocalStackCredentials([
-        'export API_URL="http://127.0.0.1:54321"',
+        'export API_URL="http://192.168.1.100:54321"',
         'export ANON_KEY="local-anon-key"',
         'export SERVICE_ROLE_KEY="local-service-key"',
       ].join("\n")),
       {
-        supabaseUrl: "http://127.0.0.1:54321",
+        supabaseUrl: "http://192.168.1.100:54321",
         anonKey: "local-anon-key",
         serviceKey: "local-service-key",
       },
@@ -66,7 +66,7 @@ describe("resolveLocalStackCredentials", () => {
   it("reports missing CLI fields without printing the values that were present", () => {
     assert.throws(
       () => resolveLocalStackCredentials([
-        'API_URL="http://127.0.0.1:54321"',
+        'API_URL="http://192.168.1.100:54321"',
         'ANON_KEY="local-anon-key"',
         'OTHER_VALUE="private-value"',
       ].join("\n")),
@@ -85,11 +85,11 @@ describe("mergeEnvFileValues", () => {
       mergeEnvFileValues(
         "# retained\nNEXT_PUBLIC_SUPABASE_URL=old\nOTHER_SETTING=keep\nSUPABASE_SERVICE_ROLE_KEY=old-secret\n",
         {
-          NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54321",
+          NEXT_PUBLIC_SUPABASE_URL: "http://192.168.1.100:54321",
           SUPABASE_SERVICE_ROLE_KEY: "new-secret",
         },
       ),
-      "# retained\nOTHER_SETTING=keep\nNEXT_PUBLIC_SUPABASE_URL=\"http://127.0.0.1:54321\"\nSUPABASE_SERVICE_ROLE_KEY=\"new-secret\"\n",
+      "# retained\nOTHER_SETTING=keep\nNEXT_PUBLIC_SUPABASE_URL=\"http://192.168.1.100:54321\"\nSUPABASE_SERVICE_ROLE_KEY=\"new-secret\"\n",
     );
   });
 });

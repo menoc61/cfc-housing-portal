@@ -8,6 +8,7 @@ import { getRegionalManagersForDossier } from "@/server/queries/regional-manager
 import { getOperationalDossiers } from "@/server/queries/operational-dossiers";
 import { getAssignedNameCorrectionRequests } from "@/server/queries/profile-corrections";
 import { getStaffDossiers } from "@/server/queries/staff-dossiers";
+import { createServerSupabaseClient } from "@/server/supabase/server";
 
 function unavailable(message: string) {
   return (
@@ -22,13 +23,19 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
   const { id } = await params;
   const profile = await getServerProfile();
 
-  // Only the dossier's assigned GESTIONNAIRE invokes the full profile/KYC read.
+  // The assigned manager and the explicitly transferred recipient can read this fiche.
   if (profile?.role === "GESTIONNAIRE") {
     const result = await getStaffDossiers(id);
     if (!result.ok) return unavailable(result.error);
     const dossier = result.dossiers[0];
     if (!dossier) notFound();
-    if (dossier.ownerUserId !== profile.actorId) return unavailable("Ce dossier n’appartient pas à votre portefeuille.");
+    const isAssignedManager = dossier.ownerUserId === profile.actorId;
+    if (!isAssignedManager) {
+      const supabase = await createServerSupabaseClient();
+      const { data: transferred } = await supabase.rpc("has_active_dossier_transfer", { p_dossier_id: id });
+      if (transferred !== true) return unavailable("Ce dossier n’appartient pas à votre portefeuille.");
+      return <ClientDetailView initialClient={dossier} />;
+    }
     const corrections = await getAssignedNameCorrectionRequests(id);
     return (
       <ClientDetailView
@@ -41,6 +48,17 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
   }
 
   // Every other role sees an allowlisted summary; ADMIN may only reassign it.
+  if (profile && hasCapability(profile.role, "dossier:read", profile.capabilities)) {
+    const supabase = await createServerSupabaseClient();
+    const { data: transferred } = await supabase.rpc("has_active_dossier_transfer", { p_dossier_id: id });
+    if (transferred === true) {
+      const assigned = await getStaffDossiers(id);
+      if (!assigned.ok) return unavailable(assigned.error);
+      const dossier = assigned.dossiers[0];
+      if (!dossier) notFound();
+      return <ClientDetailView initialClient={dossier} />;
+    }
+  }
   const result = await getOperationalDossiers({ dossierId: id });
   if (!result.ok) return unavailable(result.error);
   const dossier = result.dossiers[0];

@@ -10,6 +10,8 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ViewModeToggle, type ViewMode } from "@/components/ui/view-mode-toggle";
+import { TablePagination } from "@/components/data-table/table-pagination";
+import { useTablePagination } from "@/components/data-table/use-table-pagination";
 
 const CONTROL_CLASS = "h-9 rounded-md border border-input bg-background px-2.5 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40";
 
@@ -38,6 +40,8 @@ export function AdminAuditDirectory({ dashboard }: { dashboard: AdminAuditDashbo
         .some((value) => value?.toLocaleLowerCase("fr").includes(normalizedQuery));
     });
   }, [action, dashboard.events, query]);
+  const pagination = useTablePagination(events.length, JSON.stringify([query, action]));
+  const pageEvents = events.slice(pagination.startIndex, pagination.endIndex);
 
   const readiness = dashboard.readiness;
   const grantCatalogueReady = readiness.activeRoles > 0 && readiness.activeCapabilities > 0 && readiness.orphanedGrants === 0;
@@ -109,12 +113,13 @@ export function AdminAuditDirectory({ dashboard }: { dashboard: AdminAuditDashbo
             </EmptyHeader>
           </Empty>
         ) : view === "list" ? (
-          <AuditTable events={events} />
+          <AuditTable events={pageEvents} />
         ) : (
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-            {events.map((event) => <AuditCard key={event.id} event={event} />)}
+            {pageEvents.map((event) => <AuditCard key={event.id} event={event} />)}
           </div>
         )}
+        <TablePagination totalRows={events.length} page={pagination.page} pageCount={pagination.pageCount} onPageChange={pagination.setPage} />
       </section>
     </main>
   );

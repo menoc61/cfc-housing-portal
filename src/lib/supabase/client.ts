@@ -13,7 +13,7 @@
 import { createBrowserClient } from "@supabase/ssr";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { requirePublicEnv } from "@/server/env";
+import { getAuthCookieName, requirePublicEnv } from "@/server/env";
 
 let browserClient: SupabaseClient | undefined;
 
@@ -25,6 +25,11 @@ export function getBrowserClient(): SupabaseClient {
   browserClient = createBrowserClient(
     env.NEXT_PUBLIC_SUPABASE_URL,
     env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+    {
+      cookieOptions: {
+        name: getAuthCookieName(env.NEXT_PUBLIC_SUPABASE_URL),
+      },
+    },
   );
   return browserClient;
 }

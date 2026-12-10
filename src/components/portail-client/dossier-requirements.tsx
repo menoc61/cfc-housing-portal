@@ -112,6 +112,9 @@ export function DossierRequirements({
                     {item.issuingAuthority ? ` · ${item.issuingAuthority}` : ""} ·{" "}
                     {item.stageLabel}
                   </span>
+                  {item.statusNote ? (
+                    <span className="mt-1 text-xs text-muted-foreground">Motif : {item.statusNote}</span>
+                  ) : null}
                 </div>
               </div>
               <div className="flex shrink-0 items-center gap-1.5">

@@ -12,6 +12,8 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { ViewModeToggle, type ViewMode } from "@/components/ui/view-mode-toggle";
+import { TablePagination } from "@/components/data-table/table-pagination";
+import { useTablePagination } from "@/components/data-table/use-table-pagination";
 
 const CONTROL_CLASS = "h-9 rounded-md border border-input bg-background px-2.5 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40";
 const FAMILY_LABELS: Record<ProcessFamily, string> = { pilotage: "Pilotage", realisation: "Réalisation", support: "Support", ecosysteme: "Écosystème" };
@@ -38,6 +40,8 @@ export function WorkflowDirectory({
   const [view, setView] = React.useState<ViewMode>("list");
   const [notice, setNotice] = React.useState<string | null>(null);
   const filtered = React.useMemo(() => filterWorkflowSteps(steps, { query, phase, processCode }), [steps, query, phase, processCode]);
+  const pagination = useTablePagination(filtered.length, JSON.stringify([query, phase, processCode]));
+  const pageSteps = filtered.slice(pagination.startIndex, pagination.endIndex);
 
   return (
     <main className="space-y-6 p-4 md:p-6" data-testid="admin-workflow-directory">
@@ -80,9 +84,12 @@ export function WorkflowDirectory({
         </div>
 
         <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_300px]">
-          <div className={view === "grid" ? "grid content-start gap-3 md:grid-cols-2" : "divide-y divide-border rounded-md border"}>
-            {filtered.map((step) => <StepRow key={step.code} step={step} processes={processes} phases={phases} view={view} onResult={setNotice} />)}
+          <div className="min-w-0 space-y-3">
+            <div className={view === "grid" ? "grid content-start gap-3 md:grid-cols-2" : "divide-y divide-border rounded-md border"}>
+            {pageSteps.map((step) => <StepRow key={step.code} step={step} processes={processes} phases={phases} view={view} onResult={setNotice} />)}
             {filtered.length === 0 ? <p className="rounded-md border border-dashed p-8 text-center text-sm text-muted-foreground">Aucune étape ne correspond aux filtres.</p> : null}
+            </div>
+            <TablePagination totalRows={filtered.length} page={pagination.page} pageCount={pagination.pageCount} onPageChange={pagination.setPage} />
           </div>
           <div className="space-y-3">
             <h2 className="text-sm font-semibold">Catalogue des processus</h2>
@@ -117,6 +124,8 @@ function DocumentWorkflowControls({
   const [pendingKey, setPendingKey] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const stage = documentStages.find((item) => item.stageCode === stageCode);
+  const rolePagination = useTablePagination(roles.length, stageCode);
+  const pageRoles = roles.slice(rolePagination.startIndex, rolePagination.endIndex);
 
   React.useEffect(() => {
     if (!documentStages.some((item) => item.stageCode === stageCode)) {
@@ -200,6 +209,7 @@ function DocumentWorkflowControls({
       )}
 
       {stage && roles.length > 0 ? (
+        <>
         <div className="overflow-x-auto rounded-md border">
           <table className="w-full min-w-[650px] text-sm">
             <caption className="sr-only">Actions documentaires autorisées par rôle pour {stage.label}</caption>
@@ -207,7 +217,7 @@ function DocumentWorkflowControls({
               <tr><th scope="col" className="px-3 py-2 font-medium">Rôle</th>{DOCUMENT_ACTIONS.map((action) => <th scope="col" key={action.code} className="px-3 py-2 font-medium">{action.label}</th>)}</tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {roles.map((role) => (
+              {pageRoles.map((role) => (
                 <tr key={role.code}>
                   <th scope="row" className="px-3 py-2 text-left font-medium">
                     <span>{role.label}</span><span className="ml-2 font-mono text-[10px] text-muted-foreground">{role.code}</span>
@@ -237,6 +247,8 @@ function DocumentWorkflowControls({
             </tbody>
           </table>
         </div>
+        <TablePagination totalRows={roles.length} page={rolePagination.page} pageCount={rolePagination.pageCount} onPageChange={rolePagination.setPage} />
+        </>
       ) : stage ? (
         <p className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">Aucun rôle actif n’est disponible pour configurer cette étape.</p>
       ) : null}

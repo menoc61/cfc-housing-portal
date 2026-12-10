@@ -77,7 +77,7 @@ export async function getDossierDocumentDecisionOptionsAction(
   if (dossierError) return { ok: false, error: "Le circuit du dossier ne peut pas être vérifié." };
   if (!dossier) return { ok: true, options: NO_DOCUMENT_DECISIONS };
 
-  const dossierInScope = isInScope(
+  let dossierInScope = isInScope(
     resolveScope(profile.role),
     {
       ownerUserId: profile.actorId,
@@ -90,6 +90,25 @@ export async function getDossierDocumentDecisionOptionsAction(
       is_diaspora: dossier.is_diaspora ?? false,
     },
   );
+  if (!dossierInScope) {
+    const { data: transferred } = await supabase.rpc("has_active_dossier_transfer", { p_dossier_id: document.dossier_id });
+    dossierInScope = transferred === true;
+  }
+
+  // Le DUC complet est piloté par le gestionnaire titulaire du dossier. Ses
+  // décisions documentaires ne doivent pas disparaître parce que la phase
+  // active du dossier ne correspond plus à la phase où la pièce a été requise.
+  // Le RPC revalide le portefeuille et l'habilitation avant toute écriture.
+  if (profile.role === "GESTIONNAIRE") {
+    const actionableStatus = ["uploaded", "under_review"].includes(document.status);
+    return {
+      ok: true,
+      options: {
+        canValidate: actionableStatus && dossierInScope && hasCapability(profile.role, "document:validate", profile.capabilities),
+        canReject: actionableStatus && dossierInScope && hasCapability(profile.role, "document:reject", profile.capabilities),
+      },
+    };
+  }
 
   const today = new Date().toISOString().slice(0, 10);
   const [{ data: stageRows, error: stageError }, { data: type, error: typeError }, { data: policies, error: policyError }] = await Promise.all([
@@ -518,14 +537,13 @@ export async function requestDossierDocumentAction(input: {
  */
 export async function decideDossierDocumentAction(input: {
   documentId: string;
-  decision: "validated" | "rejected";
+  decision: "validated" | "rejected" | "under_review";
   note?: string;
 }): Promise<DossierDecisionResult> {
   const profile = await getServerProfile();
   if (!profile) return { ok: false, error: "Session requise." };
 
-  const capability =
-    input.decision === "validated" ? "document:validate" : "document:reject";
+  const capability = input.decision === "rejected" ? "document:reject" : "document:validate";
 
   if (!hasCapability(profile.role, capability, profile.capabilities)) {
     return { ok: false, error: "Votre habilitation ne permet pas de statuer sur cette pièce." };
@@ -550,7 +568,9 @@ export async function decideDossierDocumentAction(input: {
       ? data
       : input.decision === "validated"
         ? "DOCUMENT_VALIDATED"
-        : "DOCUMENT_REJECTED";
+        : input.decision === "under_review"
+          ? "DOCUMENT_UNDER_REVIEW"
+          : "DOCUMENT_REJECTED";
 
   // Le dossier de la pièce, pour l'adresser à l'emprunteur.
   const { data: document } = await supabase
@@ -601,6 +621,8 @@ export async function decideDossierDocumentAction(input: {
     message:
       input.decision === "validated"
         ? "Pièce validée : l'emprunteur est prévenu."
-        : "Pièce rejetée : le motif est écrit et l'emprunteur est prévenu.",
+        : input.decision === "under_review"
+          ? "Pièce mise en revue : l'emprunteur est prévenu."
+          : "Pièce rejetée : le motif est écrit et l'emprunteur est prévenu.",
   };
 }

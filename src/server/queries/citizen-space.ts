@@ -27,7 +27,7 @@ export async function getCitizenSpace(userId: string, requestedDossierId?: strin
   let dossierQuery = supabase
     .from("dossiers")
     .select(
-      "id, duc_code, service_code, current_phase, completion_percent, status, onboarding_state, advisor, loan_amount, rate, duration_years, monthly_payment, savings_target, savings_current, savings_percent, debt_ratio",
+      "id, duc_code, service_code, current_phase, completion_percent, status, onboarding_state, advisor, loan_amount, rate, duration_years, monthly_payment, savings_target, savings_current, savings_percent, debt_ratio, committee_decision, committee_decision_reason",
     )
     .eq("citizen_id", userId)
     .is("deleted_at", null);
@@ -55,6 +55,8 @@ export async function getCitizenSpace(userId: string, requestedDossierId?: strin
     checklistResult,
     processStepsResult,
     processPhasesResult,
+    savingsAccountResult,
+    offerLetterResult,
   ] = await Promise.all([
     supabase
       .from("dossier_events")
@@ -75,9 +77,10 @@ export async function getCitizenSpace(userId: string, requestedDossierId?: strin
       .is("deleted_at", null),
     supabase
       .from("dossier_documents")
-      .select("id, doc_type_code, status, uploaded_at")
+      .select("id, doc_type_code, status, uploaded_at, rejection_reason, review_note, original_filename, mime_type")
       .eq("dossier_id", dossierId)
-      .is("deleted_at", null),
+      .is("deleted_at", null)
+      .order("uploaded_at", { ascending: false }),
     supabase
       .from(referenceView("process_step"))
       .select("code, process_code, label, phase, lane, is_external, sort_order")
@@ -88,6 +91,18 @@ export async function getCitizenSpace(userId: string, requestedDossierId?: strin
       .from(referenceView("process_phase"))
       .select("code, label, sort_order")
       .order("sort_order", { ascending: true }),
+    supabase
+      .from("savings_accounts")
+      .select("balance, target_amount")
+      .eq("dossier_id", dossierId)
+      .eq("citizen_id", userId)
+      .is("deleted_at", null)
+      .order("opening_date", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    supabase.from("loan_offer_letters")
+      .select("id, document_id, generated_at, viewed_at, accepted_at, loan_offers(monthly_payment, offer_amount, rate, duration_years), dossier_documents!inner(deleted_at)")
+      .eq("dossier_id", dossierId).is("dossier_documents.deleted_at", null).limit(1).maybeSingle(),
   ]);
 
   if (processStepsResult.error || processPhasesResult.error) {
@@ -123,17 +138,28 @@ export async function getCitizenSpace(userId: string, requestedDossierId?: strin
       doc_type_code: string;
       status: string;
       uploaded_at: string | null;
+      rejection_reason: string | null;
+      review_note: string | null;
+      original_filename: string | null;
+      mime_type: string | null;
     }[],
   );
+  const visibleChecklist = checklist.filter((item) => item.docTypeCode !== "LETTRE_ACCORD_PRET");
 
+  const accountBalance = numberOrNull(savingsAccountResult.data?.balance);
+  const accountTarget = numberOrNull(savingsAccountResult.data?.target_amount);
+  const savingsTarget = accountTarget ?? numberOrNull(dossier.savings_target);
+  const savingsCurrent = accountBalance ?? numberOrNull(dossier.savings_current);
   const finance: CitizenFinance = {
     loanAmount: numberOrNull(dossier.loan_amount),
     rate: numberOrNull(dossier.rate),
     durationYears: numberOrNull(dossier.duration_years),
     monthlyPayment: numberOrNull(dossier.monthly_payment),
-    savingsTarget: numberOrNull(dossier.savings_target),
-    savingsCurrent: numberOrNull(dossier.savings_current),
-    savingsPercent: numberOrNull(dossier.savings_percent),
+    savingsTarget,
+    savingsCurrent,
+    savingsPercent: savingsCurrent !== null && savingsTarget !== null && savingsTarget > 0
+      ? Math.min(100, Math.round((savingsCurrent / savingsTarget) * 100))
+      : numberOrNull(dossier.savings_percent),
     debtRatio: numberOrNull(dossier.debt_ratio),
   };
 
@@ -165,8 +191,11 @@ export async function getCitizenSpace(userId: string, requestedDossierId?: strin
       status: dossier.status as string | null,
       onboardingState: (dossier.onboarding_state as string | null) ?? null,
       advisor: (dossier.advisor as string | null) ?? null,
+      committeeDecision: (dossier.committee_decision as "approve" | "reject" | "adjourn" | null) ?? null,
+      committeeDecisionReason: (dossier.committee_decision_reason as string | null) ?? null,
+      offerLetter: offerLetterResult.data ? mapCitizenOfferLetter(offerLetterResult.data) : null,
       events: (eventsResult.data ?? []) as DossierEvent[],
-      checklist,
+      checklist: visibleChecklist,
       documentCount: documentsResult.count ?? 0,
       unreadNotifications: notificationsResult.count ?? 0,
       finance,
@@ -181,6 +210,18 @@ function numberOrNull(value: unknown): number | null {
   if (value === null || value === undefined) return null;
   const parsed = Number(value);
   return Number.isNaN(parsed) ? null : parsed;
+}
+
+function mapCitizenOfferLetter(row: Record<string, unknown>) {
+  const offer = (Array.isArray(row.loan_offers) ? row.loan_offers[0] : row.loan_offers) as Record<string, unknown> | null;
+  const number = (value: unknown) => value === null || value === undefined ? null : Number(value);
+  return {
+    id: String(row.id), documentId: String(row.document_id), generatedAt: String(row.generated_at),
+    viewedAt: typeof row.viewed_at === "string" ? row.viewed_at : null,
+    acceptedAt: typeof row.accepted_at === "string" ? row.accepted_at : null,
+    monthlyPayment: number(offer?.monthly_payment), offerAmount: number(offer?.offer_amount),
+    rate: number(offer?.rate), durationYears: number(offer?.duration_years),
+  };
 }
 
 /**
@@ -232,7 +273,7 @@ async function resolveServiceLabel(
 async function buildChecklist(
   supabase: Awaited<ReturnType<typeof createServerSupabaseClient>>,
   serviceCode: string | null,
-  documents: { id: string; doc_type_code: string; status: string; uploaded_at: string | null }[],
+  documents: { id: string; doc_type_code: string; status: string; uploaded_at: string | null; rejection_reason: string | null; review_note: string | null; original_filename: string | null; mime_type: string | null }[],
 ): Promise<ChecklistItem[]> {
   if (!serviceCode) return [];
 
@@ -262,13 +303,15 @@ async function buildChecklist(
   const natureByCode = new Map(
     ((natures ?? []) as { code: string; label: string }[]).map((nature) => [nature.code, nature]),
   );
-  const documentByCode = new Map(
-    documents.map((document) => [document.doc_type_code, document]),
-  );
+  const documentByCode = new Map<string, (typeof documents)[number]>();
+  for (const document of documents) {
+    if (!documentByCode.has(document.doc_type_code)) {
+      documentByCode.set(document.doc_type_code, document);
+    }
+  }
 
-  return (
-    (requirements ?? [])
-      .map((requirement) => {
+  const requiredCodes = new Set((requirements ?? []).map((requirement) => requirement.doc_type_code as string));
+  const checklist = (requirements ?? []).map((requirement) => {
         const type = typeByCode.get(requirement.doc_type_code as string);
         const nature = type ? natureByCode.get(type.nature_code) : undefined;
         const document = documentByCode.get(requirement.doc_type_code as string);
@@ -284,11 +327,36 @@ async function buildChecklist(
           stageLabel: requirement.stage as string,
           status: checklistStatusFor(document?.status),
           uploadedAt: document?.uploaded_at ?? null,
+          statusNote: document?.status === "rejected" ? document.rejection_reason : document?.status === "under_review" ? document.review_note : null,
+          fileName: document?.original_filename ?? null,
+          mimeType: document?.mime_type ?? null,
         } satisfies ChecklistItem;
-      })
-      .sort((a, b) => {
-        if (a.required !== b.required) return a.required ? -1 : 1;
-        return a.label.localeCompare(b.label, "fr");
-      })
-  );
+      });
+
+  const additionalDocuments = [...documentByCode.values()]
+    .filter((document) => !requiredCodes.has(document.doc_type_code))
+    .map((document) => {
+      const type = typeByCode.get(document.doc_type_code);
+      const nature = type ? natureByCode.get(type.nature_code) : undefined;
+      return {
+        docTypeCode: document.doc_type_code,
+        documentId: document.id,
+        label: type?.label ?? document.doc_type_code,
+        natureLabel: nature?.label ?? type?.nature_code ?? "Autre",
+        issuingAuthority: type?.issuing_authority ?? null,
+        required: false,
+        stage: "ADDITIONAL",
+        stageLabel: "Pièce complémentaire",
+        status: checklistStatusFor(document.status),
+        uploadedAt: document.uploaded_at,
+        statusNote: document.status === "rejected" ? document.rejection_reason : document.status === "under_review" ? document.review_note : null,
+        fileName: document.original_filename,
+        mimeType: document.mime_type,
+      } satisfies ChecklistItem;
+    });
+
+  return [...checklist, ...additionalDocuments].sort((a, b) => {
+    if (a.required !== b.required) return a.required ? -1 : 1;
+    return a.label.localeCompare(b.label, "fr");
+  });
 }

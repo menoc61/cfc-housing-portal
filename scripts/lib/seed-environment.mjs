@@ -1,4 +1,5 @@
-const DEFAULT_LOCAL_URL = "http://127.0.0.1:54321";
+const DEFAULT_LOCAL_URL = "http://192.168.1.100:54321";
+const LOCAL_LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "host.docker.internal"]);
 
 function required(env, key) {
   const value = env[key]?.trim();
@@ -24,7 +25,7 @@ function assertLoopback(urlValue) {
 
   if (
     !["http:", "https:"].includes(url.protocol) ||
-    !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname.toLowerCase())
+    !LOCAL_LOOPBACK_HOSTS.has(url.hostname.toLowerCase())
   ) {
     throw new Error("SUPABASE_URL must use a loopback host when seeding local users.");
   }
@@ -35,12 +36,17 @@ function resolveLocalSeedConfig(env) {
     env.SUPABASE_URL?.trim() ?? env.NEXT_PUBLIC_SUPABASE_URL?.trim() ?? DEFAULT_LOCAL_URL;
   assertLoopback(supabaseUrl);
 
-  if (
-    env.SUPABASE_URL?.trim() &&
-    env.NEXT_PUBLIC_SUPABASE_URL?.trim() &&
-    env.SUPABASE_URL.trim() !== env.NEXT_PUBLIC_SUPABASE_URL.trim()
-  ) {
-    throw new Error("SUPABASE_URL and NEXT_PUBLIC_SUPABASE_URL must target the same local project.");
+  if (env.SUPABASE_URL?.trim() && env.NEXT_PUBLIC_SUPABASE_URL?.trim()) {
+    const serverUrl = new URL(env.SUPABASE_URL.trim());
+    const publicUrl = new URL(env.NEXT_PUBLIC_SUPABASE_URL.trim());
+    const bothLocalSamePort =
+      LOCAL_LOOPBACK_HOSTS.has(serverUrl.hostname.toLowerCase()) &&
+      LOCAL_LOOPBACK_HOSTS.has(publicUrl.hostname.toLowerCase()) &&
+      serverUrl.protocol === publicUrl.protocol &&
+      serverUrl.port === publicUrl.port;
+    if (!bothLocalSamePort && env.SUPABASE_URL.trim() !== env.NEXT_PUBLIC_SUPABASE_URL.trim()) {
+      throw new Error("SUPABASE_URL and NEXT_PUBLIC_SUPABASE_URL must target the same local project.");
+    }
   }
 
   return {
@@ -97,7 +103,7 @@ function resolveStagingSeedConfig(env) {
 
 /** Resolve a demo-user seed target without providing a production seed path. */
 export function resolveUserSeedConfig(env = process.env) {
-  const target = env.CFC_SEED_TARGET?.trim() || "local";
+  const target = env.CFC_SEED_TARGET?.trim() || env.SEED_TARGET?.trim() || "local";
   if (target === "local") return resolveLocalSeedConfig(env);
   if (target === "staging") return resolveStagingSeedConfig(env);
   if (target === "production") {

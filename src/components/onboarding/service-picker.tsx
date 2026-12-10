@@ -34,6 +34,7 @@ import { reportAction } from "@/lib/action-feedback";
 import { cn } from "@/lib/utils";
 import {
   saveServiceAction,
+  saveBorrowerRequestAmountsAction,
   setPriorClientCaseAction,
 } from "@/server/actions/borrower-requests";
 import {
@@ -42,10 +43,13 @@ import {
   type PriorClientCase,
 } from "@/domain/entities/kyc-profile";
 import type { ServiceSummary } from "@/domain/entities/services";
+import { Input } from "@/components/ui/input";
 
 type ServicePickerProps = {
   services: ServiceSummary[];
   dossierId: string | null;
+  initialLoanAmount?: number | null;
+  initialContributionAmount?: number | null;
   onSuspended?: () => void;
   onNext: () => void;
   saving: boolean;
@@ -55,6 +59,8 @@ type ServicePickerProps = {
 export function ServicePicker({
   services,
   dossierId,
+  initialLoanAmount = null,
+  initialContributionAmount = null,
   onSuspended,
   onNext,
   saving,
@@ -64,6 +70,8 @@ export function ServicePicker({
   const [caseOpen, setCaseOpen] = React.useState(false);
   const [suspension, setSuspension] = React.useState<{ advisor: string } | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+  const [loanAmount, setLoanAmount] = React.useState(initialLoanAmount?.toString() ?? "");
+  const [contributionAmount, setContributionAmount] = React.useState(initialContributionAmount?.toString() ?? "");
 
   /** Le service choisi est **attaché** au dossier avant la question. */
   const openCaseWindow = async (service: ServiceSummary) => {
@@ -72,6 +80,8 @@ export function ServicePicker({
       return;
     }
     setSelected(service);
+    setLoanAmount(initialLoanAmount?.toString() ?? "");
+    setContributionAmount(initialContributionAmount?.toString() ?? "");
     setError(null);
     setSaving(true);
 
@@ -100,6 +110,20 @@ export function ServicePicker({
     setSaving(true);
 
     try {
+      if (selected.products.length > 0) {
+        const loan = Number(loanAmount);
+        const contribution = contributionAmount.trim() === "" ? null : Number(contributionAmount);
+        if (!Number.isFinite(loan) || loan <= 0 || (contribution !== null && (!Number.isFinite(contribution) || contribution < 0))) {
+          setError("Saisissez un montant de crédit positif. L’apport initial est facultatif et doit être positif ou nul.");
+          return;
+        }
+        const amounts = await saveBorrowerRequestAmountsAction({ dossierId, loanAmount: loan, initialContributionAmount: contribution });
+        if (!amounts.ok) {
+          reportAction(amounts);
+          setError(amounts.error);
+          return;
+        }
+      }
       const result = await setPriorClientCaseAction({ priorClientCase, dossierId });
 
       if (!result.ok) {
@@ -230,6 +254,20 @@ export function ServicePicker({
               avec ce service.
             </DialogDescription>
           </DialogHeader>
+
+          {selected && selected.products.length > 0 ? (
+            <div className="grid gap-3 rounded-md border bg-muted/20 p-3 sm:grid-cols-2">
+              <label className="grid gap-1.5 text-xs font-medium" htmlFor="requested-loan-amount">
+                Montant du crédit sollicité (FCFA) <span className="text-destructive">*</span>
+                <Input id="requested-loan-amount" type="number" min="1" step="1" inputMode="numeric" value={loanAmount} onChange={(event) => setLoanAmount(event.target.value)} disabled={saving} required />
+              </label>
+              <label className="grid gap-1.5 text-xs font-medium" htmlFor="initial-contribution-amount">
+                Apport initial (FCFA) <span className="font-normal text-muted-foreground">facultatif</span>
+                <Input id="initial-contribution-amount" type="number" min="0" step="1" inputMode="numeric" value={contributionAmount} onChange={(event) => setContributionAmount(event.target.value)} disabled={saving} />
+              </label>
+            </div>
+          ) : null}
+          {error ? <p role="alert" className="text-xs text-destructive">{error}</p> : null}
 
           <div className="flex flex-col gap-2">
             {PRIOR_CLIENT_CASES.map((priorCase) => (

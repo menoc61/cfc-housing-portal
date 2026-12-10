@@ -46,6 +46,51 @@ export type SavingsDecisionResult =
   | { ok: true; balance: number; decision: "validated" | "rejected" }
   | { ok: false; error: string };
 
+export type OpenSavingsAccountResult =
+  | { ok: true; accountNumber: string }
+  | { ok: false; error: string };
+
+/** Update a savings target; the database RPC limits citizens to their own goal. */
+export async function updateSavingsGoalAction(input: unknown): Promise<{ ok: true } | { ok: false; error: string }> {
+  const parsed = z.object({ accountId: z.string().uuid(), targetAmount: z.number().positive().max(1_000_000_000_000).nullable(), durationMonths: z.number().int().min(1).max(600).nullable(), interestRate: z.number().min(0).max(100).optional() }).safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Vérifiez le montant, la durée et le taux saisis." };
+  const profile = await getServerProfile();
+  if (!profile) return { ok: false, error: "Session requise." };
+  if (profile.role !== "CITIZEN" && !hasCapability(profile.role, "savings:credit", profile.capabilities)) return { ok: false, error: "Votre habilitation ne permet pas de modifier ce carnet." };
+  const supabase = await createServerSupabaseClient();
+  const { error } = await supabase.rpc("update_savings_goal", {
+    p_account_id: parsed.data.accountId,
+    p_target_amount: parsed.data.targetAmount,
+    p_duration_months: parsed.data.durationMonths,
+    p_interest_rate: profile.role === "CITIZEN" ? null : parsed.data.interestRate ?? null,
+  });
+  if (error) return { ok: false, error: "Le carnet n’a pas pu être mis à jour. Vérifiez les valeurs et réessayez." };
+  revalidatePath("/portail-client/epargne");
+  revalidatePath("/portail-cfc/clients");
+  return { ok: true };
+}
+
+/** Open a savings passbook for a dossier through the scoped database RPC. */
+export async function openSavingsAccountAction(input: unknown): Promise<OpenSavingsAccountResult> {
+  const parsed = z.object({ dossierId: z.string().uuid() }).safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Le dossier sélectionné est invalide." };
+  const profile = await getServerProfile();
+  if (!profile) return { ok: false, error: "Session requise." };
+  if (!hasCapability(profile.role, "savings:open", profile.capabilities)) {
+    return { ok: false, error: "Votre habilitation ne permet pas d’ouvrir un carnet d’épargne." };
+  }
+  const supabase = await createServerSupabaseClient();
+  const { data, error } = await supabase.rpc("open_savings_account", { p_dossier_id: parsed.data.dossierId });
+  if (error || typeof data !== "string") {
+    if (error?.message.includes("savings_account_open_forbidden")) return { ok: false, error: "Vous n’êtes pas autorisé à ouvrir le carnet de ce dossier." };
+    if (error?.message.includes("savings_dossier_not_found")) return { ok: false, error: "Le dossier est introuvable ou inaccessible." };
+    return { ok: false, error: "Le carnet d’épargne n’a pas pu être créé. Réessayez." };
+  }
+  revalidatePath("/portail-cfc/clients");
+  revalidatePath(`/portail-cfc/clients/${parsed.data.dossierId}`);
+  return { ok: true, accountNumber: data };
+}
+
 function messageForSavingsError(message: string): string {
   if (message.includes("savings_auth_required")) return "Connectez-vous pour continuer.";
   if (message.includes("savings_account_not_found")) return "Le compte d’épargne est introuvable.";

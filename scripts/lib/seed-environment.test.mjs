@@ -8,7 +8,7 @@ describe("resolveUserSeedConfig", () => {
       resolveUserSeedConfig({ SUPABASE_SECRET_KEY: "local-secret", CFC_DEV_PASSWORD: "local-dev-password" }),
       {
         name: "local",
-        supabaseUrl: "http://127.0.0.1:54321",
+        supabaseUrl: "http://192.168.1.100:54321",
         serviceKey: "local-secret",
         devPassword: "local-dev-password",
       },
@@ -90,6 +90,24 @@ describe("resolveUserSeedConfig", () => {
     assert.throws(
       () => resolveUserSeedConfig({ CFC_SEED_TARGET: "production" }),
       /fixture seeding is disabled in production/i,
+    );
+  });
+
+  it("allows host.docker.internal for Docker container seeding and accepts SEED_TARGET alias", () => {
+    assert.deepEqual(
+      resolveUserSeedConfig({
+        SEED_TARGET: "local",
+        SUPABASE_URL: "http://host.docker.internal:54321",
+        NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54321",
+        SUPABASE_SERVICE_ROLE_KEY: "local-service-role-key",
+        CFC_DEV_PASSWORD: "local-dev-password",
+      }),
+      {
+        name: "local",
+        supabaseUrl: "http://host.docker.internal:54321",
+        serviceKey: "local-service-role-key",
+        devPassword: "local-dev-password",
+      },
     );
   });
 });

@@ -12,6 +12,8 @@ const TYPE_LABELS: Record<string, string> = {
   "kyc.decision": "Décision KYC",
   "document.requested": "Pièce demandée",
   "document.validated": "Pièce validée",
+  "document.review": "Pièce en revue",
+  "document.rejected": "Pièce rejetée",
   "committee.decision": "Décision du comité",
   "loan.offer": "Offre de prêt",
   "disbursement.released": "Déblocage",

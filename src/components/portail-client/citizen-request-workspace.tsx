@@ -49,6 +49,8 @@ export function CitizenRequestWorkspace({
   });
   const isAwaitingAdvisor = space.onboardingState === "suspension" || space.onboardingState === "en_examen";
   const canResume = space.onboardingState === "kyc" || space.onboardingState === "service" || space.onboardingState === "documents";
+  const isTerminal = space.status === "closed" || space.committeeDecision === "reject";
+  const committeePhase = space.currentPhase === "committees";
 
   return (
     <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
@@ -64,7 +66,7 @@ export function CitizenRequestWorkspace({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Tag tone="neutral">{borrowerRequestStatusLabel(space.onboardingState, space.status)}</Tag>
-          {canResume ? <Button asChild size="sm" variant="cfc"><Link href={`/onboarding?dossier=${encodeURIComponent(space.dossierId)}`}>Continuer cette demande</Link></Button> : null}
+          {canResume && !isTerminal ? <Button asChild size="sm" variant="cfc"><Link href={`/onboarding?dossier=${encodeURIComponent(space.dossierId)}`}>Continuer cette demande</Link></Button> : null}
           <Button asChild size="sm" variant="outline"><Link href="/portail-client/demandes"><ArrowLeft data-icon="inline-start" />Toutes mes demandes</Link></Button>
         </div>
       </header>
@@ -74,6 +76,11 @@ export function CitizenRequestWorkspace({
       ) : (
         <>
           <CitizenDashboard model={dashboard} />
+          {space.committeeDecision ? <section aria-label="Décision finale du comité" className={`rounded-lg border p-4 ${space.committeeDecision === "approve" ? "border-emerald-300 bg-emerald-50/50" : space.committeeDecision === "reject" ? "border-rose-300 bg-rose-50/50" : "border-amber-300 bg-amber-50/50"}`}>
+            <h2 className="text-sm font-semibold">Décision finale du comité</h2>
+            <p className="mt-1 text-sm">{space.committeeDecision === "approve" ? "Accord favorable" : space.committeeDecision === "reject" ? "Rejet défavorable — votre demande est clôturée" : "Ajourné avec motif"}</p>
+            {space.committeeDecisionReason ? <p className="mt-1 text-sm text-muted-foreground">Motif : {space.committeeDecisionReason}</p> : null}
+          </section> : null}
           <DossierPhaseCard
             currentPhaseLabel={space.currentPhaseLabel}
             completionPercent={space.completionPercent}
@@ -102,7 +109,7 @@ export function CitizenRequestWorkspace({
         </TabsContent>
 
         <TabsContent value="pieces" className="mt-4 flex flex-col gap-4 focus-visible:outline-none">
-          <DocumentDropzone dossierId={space.dossierId} ducId={space.ducCode} checklist={space.checklist} steps={space.steps} />
+          <DocumentDropzone dossierId={space.dossierId} ducId={space.ducCode} checklist={space.checklist} steps={space.steps} offerLetter={space.offerLetter} committeeDecision={space.committeeDecision} readOnly={isTerminal || committeePhase} phaseLocked={committeePhase} />
         </TabsContent>
 
         <TabsContent value="messages" className="mt-4 focus-visible:outline-none">

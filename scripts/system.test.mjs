@@ -95,7 +95,7 @@ describe("createSystemChildEnvironment", () => {
         SUPABASE_SERVICE_ROLE_KEY: "local-service-role",
         SUPABASE_STAGING_SECRET_KEY: "staging-secret",
         CFC_SEED_TARGET: "staging",
-        NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54321",
+        NEXT_PUBLIC_SUPABASE_URL: "http://192.168.1.100:54321",
       },
     );
 
@@ -127,7 +127,7 @@ describe("createSystemChildEnvironment", () => {
         SUPABASE_SECRET_KEY: "local-secret",
         SUPABASE_SERVICE_ROLE_KEY: "local-service-role",
         SUPABASE_STAGING_SECRET_KEY: "staging-secret",
-        SUPABASE_URL: "http://127.0.0.1:54321",
+        SUPABASE_URL: "http://192.168.1.100:54321",
       },
     );
 
@@ -143,8 +143,8 @@ describe("createSystemChildEnvironment", () => {
       {
         name: "local",
         projectRef: null,
-        supabaseUrl: "http://127.0.0.1:54321",
-        appUrl: "http://127.0.0.1:54321",
+        supabaseUrl: "http://192.168.1.100:54321",
+        appUrl: "http://192.168.1.100:54321",
         anonKey: "generated-local-anon",
         serviceKey: "generated-local-service",
         dbPassword: null,
@@ -154,7 +154,7 @@ describe("createSystemChildEnvironment", () => {
       { SUPABASE_SECRET_KEY: "stale-cloud-secret" },
     );
 
-    assert.equal(env.NEXT_PUBLIC_SUPABASE_URL, "http://127.0.0.1:54321");
+    assert.equal(env.NEXT_PUBLIC_SUPABASE_URL, "http://192.168.1.100:54321");
     assert.equal(env.NEXT_PUBLIC_SUPABASE_ANON_KEY, "generated-local-anon");
     assert.equal(env.SUPABASE_SERVICE_ROLE_KEY, "generated-local-service");
     assert.equal(env.SUPABASE_SECRET_KEY, undefined);

@@ -1,4 +1,4 @@
-const LOCAL_SUPABASE_URL = "http://127.0.0.1:54321";
+const LOCAL_SUPABASE_URL = "http://192.168.1.100:54321";
 
 function required(env, key) {
   const value = env[key]?.trim();

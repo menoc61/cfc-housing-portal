@@ -578,6 +578,33 @@ export const DEFAULT_EMAIL_TEMPLATES: Record<string, EmailTemplateDefinition> = 
     ].join("\n"),
   },
 
+  DOCUMENT_UNDER_REVIEW: {
+    code: "DOCUMENT_UNDER_REVIEW",
+    label: "Pièce justificative en revue",
+    eventType: "DOCUMENT_UNDER_REVIEW",
+    audience: "citizen",
+    variables: ["prenom", "nom", "duc", "document", "reference", "motif", "date", "lien", "logo", "siege"],
+    subject: "Votre pièce est en cours d’examen — {{document}}",
+    html: wrapHtml(
+      "Votre pièce est en cours d’examen",
+      [
+        "<p style=\"margin:0 0 12px 0;\">Bonjour {{prenom}} {{nom}},</p>",
+        "<p style=\"margin:0 0 12px 0;\">La pièce « {{document}} » est en cours d’examen dans votre dossier (DUC {{duc}}, référence {{reference}}).</p>",
+        "<p style=\"margin:0 0 12px 0;padding:12px;background-color:#f3f4f6;border-radius:6px;\"><strong>Motif :</strong> {{motif}}</p>",
+        cta("Consulter mon dossier", "{{lien}}"),
+      ].join(""),
+    ),
+    text: [
+      "Bonjour {{prenom}} {{nom}},",
+      "",
+      "La pièce « {{document}} » est en cours d’examen dans votre dossier (DUC {{duc}}, référence {{reference}}).",
+      "",
+      "Motif : {{motif}}",
+      "",
+      "Consulter mon dossier : {{lien}}",
+    ].join("\n"),
+  },
+
   COMMITTEE_DECISION: {
     code: "COMMITTEE_DECISION",
     label: "Décision de comité de crédit",

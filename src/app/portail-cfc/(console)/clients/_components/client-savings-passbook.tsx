@@ -32,6 +32,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DataTableToolbar } from "@/components/ui/data-table-toolbar";
 import { Progress } from "@/components/ui/progress";
+import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
@@ -42,7 +43,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { cn, formatFCFA } from "@/lib/utils";
-import { recordSavingsTransactionAction, decideSavingsTransactionAction, reverseSavingsTransactionAction } from "@/server/actions/savings";
+import { openSavingsAccountAction, recordSavingsTransactionAction, decideSavingsTransactionAction, reverseSavingsTransactionAction, updateSavingsGoalAction } from "@/server/actions/savings";
 
 import type {
   ClientItem,
@@ -478,7 +479,7 @@ function SavingsTransactionStatus({
 
 interface ClientSavingsPassbookProps {
   client: ClientItem;
-  capabilities: { canCredit: boolean; canDebit: boolean; canValidate: boolean; canReverse: boolean };
+  capabilities: { canOpen: boolean; canCredit: boolean; canDebit: boolean; canValidate: boolean; canReverse: boolean };
 }
 
 export function ClientSavingsPassbook({ client, capabilities }: ClientSavingsPassbookProps) {
@@ -486,6 +487,11 @@ export function ClientSavingsPassbook({ client, capabilities }: ClientSavingsPas
   const passbook = client.savingsPassbook;
   const transactions = passbook?.transactions ?? [];
   const [dialogOpen, setDialogOpen] = React.useState(false);
+  const [opening, setOpening] = React.useState(false);
+  const [goalAmount, setGoalAmount] = React.useState(passbook?.savingsTarget?.toString() ?? "");
+  const [goalMonths, setGoalMonths] = React.useState(passbook?.targetDurationMonths?.toString() ?? "");
+  const [annualRate, setAnnualRate] = React.useState(passbook?.interestRate.replace("%", "").replace(",", ".") ?? "3.25");
+  const [savingGoal, setSavingGoal] = React.useState(false);
   const columns = React.useMemo(() => {
     const statusColumn: DataColumn<SavingsTransaction> = {
       key: "status",
@@ -527,12 +533,23 @@ export function ClientSavingsPassbook({ client, capabilities }: ClientSavingsPas
 
   if (!passbook) {
     return (
-      <div className="flex flex-col items-center justify-center py-20 text-center">
-        <Wallet className="size-12 text-muted-foreground/40 mb-4" />
-        <h3 className="text-sm font-semibold text-foreground">Aucun carnet d&apos;épargne</h3>
-        <p className="text-xs text-muted-foreground mt-1 max-w-xs">
+      <div className="flex min-h-[360px] flex-col items-center justify-center rounded-lg border bg-card px-6 py-16 text-center">
+        <div className="mb-4 rounded-full bg-primary/10 p-4"><Wallet className="size-8 text-primary" /></div>
+        <h3 className="text-base font-semibold text-foreground">Aucun carnet d&apos;épargne</h3>
+        <p className="mt-2 max-w-sm text-sm text-muted-foreground">
           Ce client n&apos;a pas encore de compte épargne logement ouvert au CFC.
         </p>
+        {capabilities.canOpen && <Button className="mt-5 gap-2" disabled={opening} onClick={async () => {
+          setOpening(true);
+          const result = await openSavingsAccountAction({ dossierId: client.id });
+          setOpening(false);
+          if (!result.ok) { toast.error(result.error); return; }
+          toast.success("Carnet d’épargne créé.", { description: `N° ${result.accountNumber}` });
+          router.refresh();
+        }}>
+          <Wallet className="size-4" />
+          {opening ? "Création…" : "Créer son carnet d’épargne"}
+        </Button>}
       </div>
     );
   }
@@ -571,6 +588,15 @@ export function ClientSavingsPassbook({ client, capabilities }: ClientSavingsPas
     });
     router.refresh();
     return true;
+  };
+
+  const handleSaveGoal = async () => {
+    setSavingGoal(true);
+    const result = await updateSavingsGoalAction({ accountId: passbook.accountId, targetAmount: goalAmount ? Number(goalAmount) : null, durationMonths: goalMonths ? Number(goalMonths) : null, interestRate: Number(annualRate) });
+    setSavingGoal(false);
+    if (!result.ok) { toast.error(result.error); return; }
+    toast.success("Objectif et taux du carnet mis à jour.");
+    router.refresh();
   };
 
   /**
@@ -752,6 +778,12 @@ export function ClientSavingsPassbook({ client, capabilities }: ClientSavingsPas
             </div>
           ))}
         </div>
+        {capabilities.canCredit ? <div className="flex flex-wrap items-end gap-3 rounded-lg border bg-muted/20 p-3">
+          <label className="grid gap-1 text-xs">Objectif (FCFA)<Input type="number" min="1" value={goalAmount} onChange={(e) => setGoalAmount(e.target.value)} placeholder="Facultatif" /></label>
+          <label className="grid gap-1 text-xs">Durée (mois)<Input type="number" min="1" max="600" value={goalMonths} onChange={(e) => setGoalMonths(e.target.value)} placeholder="Facultatif" /></label>
+          <label className="grid gap-1 text-xs">Taux annuel (%)<Input type="number" min="0" max="100" step="0.01" value={annualRate} onChange={(e) => setAnnualRate(e.target.value)} /></label>
+          <Button size="sm" onClick={() => void handleSaveGoal()} disabled={savingGoal}>{savingGoal ? "Enregistrement…" : "Mettre à jour"}</Button>
+        </div> : null}
       </div>
 
       {/* ── Section B: Transaction History ──────────────── */}

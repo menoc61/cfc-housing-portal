@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { FileText, FolderOpen, Kanban as KanbanIcon, Landmark } from "lucide-react";
+import { ArrowRightLeft, FileText, FolderOpen, Kanban as KanbanIcon, Landmark } from "lucide-react";
 
 import { SegmentBar } from "@/components/_common/segment-bar";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -38,6 +38,7 @@ type ClientDetailSheetProps = {
   onOpenKanban: (client: ClientItem) => void;
   onOpenDuc: (client: ClientItem) => void;
   onOpenEpargne: (client: ClientItem) => void;
+  onTransfer: (client: ClientItem) => void;
 };
 
 const STATUS_TONE: Record<ClientItem["status"], "green" | "neutral" | "red" | "teal" | "purple"> = {
@@ -64,6 +65,7 @@ export function ClientDetailSheet({
   onOpenKanban,
   onOpenDuc,
   onOpenEpargne,
+  onTransfer,
 }: ClientDetailSheetProps) {
   const router = useRouter();
 
@@ -215,6 +217,9 @@ export function ClientDetailSheet({
                 </Button>
               </SheetClose>
               <div className="flex items-center gap-1.5">
+                <Button variant="outline" size="sm" className="gap-1.5 text-xs" onClick={() => onTransfer(client)}>
+                  <ArrowRightLeft className="size-3.5" /> Transférer
+                </Button>
                 <Button
                   variant="outline"
                   size="sm"

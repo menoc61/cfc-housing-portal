@@ -157,6 +157,61 @@ export function requirePublicEnv(): PublicEnv {
 }
 
 /**
+ * URL Supabase utilisée côté serveur (Server Components, Server Actions,
+ * middleware, client admin).
+ *
+ * Dans un conteneur Docker parlant à un Supabase local sur l'hôte, le
+ * navigateur joint `NEXT_PUBLIC_SUPABASE_URL` (`http://127.0.0.1:54321`)
+ * tandis que le serveur Next.js joint `SUPABASE_URL`
+ * (`http://host.docker.internal:54321`), injectée à l'exécution sans être
+ * inlinée au build. En dehors de ce cas (dev local, Supabase Cloud), la
+ * fonction retombe sur `NEXT_PUBLIC_SUPABASE_URL`.
+ */
+export function getServerSupabaseUrl(): string {
+  const serverUrl = process.env.SUPABASE_URL?.trim();
+  if (serverUrl) return serverUrl;
+  return requirePublicEnv().NEXT_PUBLIC_SUPABASE_URL;
+}
+
+/**
+ * Nom du cookie de session `@supabase/ssr` partagé entre navigateur et serveur.
+ *
+ * `@supabase/ssr` déduit par défaut le nom du cookie depuis le nom d'hôte de
+ * l'URL Supabase (`sb-<prefix>-auth-token`). Lorsque le navigateur et le serveur
+ * utilisent des URL différentes (`127.0.0.1` vs `host.docker.internal`), ils
+ * doivent impérativement partager le même nom de cookie, dérivé de l'URL
+ * publique.
+ */
+export function getAuthCookieName(publicSupabaseUrl: string): string {
+  const hostname = new URL(publicSupabaseUrl).hostname;
+  const projectRef = hostname.split(".")[0] || "supabase";
+  return `sb-${projectRef}-auth-token`;
+}
+
+/**
+ * Réécrit l'origine d'une URL signée Storage générée avec `SUPABASE_URL`
+ * (`host.docker.internal`) vers `NEXT_PUBLIC_SUPABASE_URL` (`127.0.0.1`) afin
+ * que le navigateur puisse télécharger ou téléverser directement le fichier.
+ */
+export function rewriteSupabaseUrlForBrowser(signedUrl: string): string {
+  const publicUrl = getPublicEnv()?.NEXT_PUBLIC_SUPABASE_URL;
+  const serverUrl = process.env.SUPABASE_URL?.trim();
+  if (!publicUrl || !serverUrl) return signedUrl;
+
+  try {
+    const publicOrigin = new URL(publicUrl).origin;
+    const serverOrigin = new URL(serverUrl).origin;
+    if (publicOrigin !== serverOrigin && signedUrl.startsWith(serverOrigin)) {
+      return `${publicOrigin}${signedUrl.slice(serverOrigin.length)}`;
+    }
+  } catch {
+    return signedUrl;
+  }
+
+  return signedUrl;
+}
+
+/**
  * Clé de service (rôle `service_role`) — `null` si absente.
  *
  * Jamais exposée au client : cette clé contourne toutes les politiques RLS.
@@ -186,6 +241,15 @@ export function requireServiceRoleKey(): string {
   return key;
 }
 
+function isLoopbackHostname(hostname: string): boolean {
+  return (
+    hostname === "localhost" ||
+    hostname === "127.0.0.1" ||
+    hostname === "::1" ||
+    hostname === "[::1]"
+  );
+}
+
 /**
  * URL publique du site, utilisée pour les liens d'authentification et les
  * notifications. En production, une URL locale implicite est dangereuse :
@@ -210,7 +274,9 @@ export function getSiteUrl(): string {
     (url.protocol !== "https:" && url.protocol !== "http:") ||
     url.username ||
     url.password ||
-    (process.env.NODE_ENV === "production" && url.protocol !== "https:")
+    (process.env.NODE_ENV === "production" &&
+      url.protocol !== "https:" &&
+      !isLoopbackHostname(url.hostname))
   ) {
     throw new Error("NEXT_PUBLIC_SITE_URL doit être une URL HTTPS valide en production.");
   }

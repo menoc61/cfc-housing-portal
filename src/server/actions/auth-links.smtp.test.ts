@@ -27,7 +27,7 @@ describe.skipIf(!process.env.CFC_SMTP_CHECK)("messagerie — envoi reel", () => 
     // ne serait qu'une declaration.
     const { createClient } = await import("@supabase/supabase-js");
     const admin = createClient(
-      process.env.SUPABASE_URL ?? "http://127.0.0.1:54321",
+      process.env.SUPABASE_URL ?? "http://192.168.1.100:54321",
       process.env.SUPABASE_SERVICE_ROLE_KEY ?? "",
       { auth: { autoRefreshToken: false, persistSession: false } },
     );

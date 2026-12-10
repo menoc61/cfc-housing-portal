@@ -3,6 +3,7 @@ export interface ClientDocument {
   id: string;
   name: string;
   category: string;
+  issuingAuthority?: string;
   status: string;
   date: string;
   ref?: string;
@@ -26,7 +27,7 @@ export function getDocumentPdf(doc: {
 export interface ClientVisa {
   stage: string;
   actor: string;
-  decision: "Favorable" | "En attente" | "Réserves";
+  decision: "Favorable" | "En attente" | "Réserves" | "Rejet défavorable" | "Ajourné";
   date: string;
   comment: string;
 }
@@ -63,6 +64,15 @@ export interface ClientItem {
   phaseCode?: string | null;
   phase: string;
   status: string;
+  committeeDecision?: "approve" | "reject" | "adjourn" | null;
+  committeeDecisionReason?: string | null;
+  committeeDecidedAt?: string | null;
+  offerLetter?: {
+    generatedAt: string;
+    viewedAt: string | null;
+    acceptedAt: string | null;
+    contents: Record<string, unknown>;
+  } | null;
   lastActivity: string;
   completionPercent: number;
   documents: ClientDocument[];
@@ -99,6 +109,7 @@ export interface SavingsPassbook {
   accountNumber: string;
   openDate: string;
   savingsTarget: number | null;
+  targetDurationMonths?: number | null;
   currentBalance: number;
   interestRate: string;
   status: string;

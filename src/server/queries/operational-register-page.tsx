@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { OperationalRegisterKey } from "@/domain/entities/operational-register";
+import type { DisbursementPermissions, OperationalRegisterKey } from "@/domain/entities/operational-register";
 import { OperationalRegisterView } from "@/components/portail-cfc/operational-register-view";
 import { getOperationalRegister } from "@/server/queries/operational-registers";
 
@@ -8,10 +8,16 @@ export async function OperationalRegisterPage({
   register,
   title,
   description,
+  committeeDecisions = false,
+  canDecide = false,
+  disbursementPermissions,
 }: {
   register: OperationalRegisterKey;
   title: string;
   description: string;
+  committeeDecisions?: boolean;
+  canDecide?: boolean;
+  disbursementPermissions?: DisbursementPermissions;
 }) {
   const result = await getOperationalRegister(register);
   if (!result.ok) {
@@ -22,5 +28,5 @@ export async function OperationalRegisterPage({
       </section>
     );
   }
-  return <OperationalRegisterView title={title} description={description} records={result.records} />;
+  return <OperationalRegisterView title={title} description={description} records={result.records} committeeDecisions={committeeDecisions} canDecide={canDecide} disbursementPermissions={disbursementPermissions} />;
 }

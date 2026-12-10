@@ -100,6 +100,10 @@ export interface DocumentTypeOption {
   code: string;
   /** Libellé métier. */
   label: string;
+  /** Nature métier de la pièce, choisie dans le formulaire DUC. */
+  natureCode?: string;
+  natureLabel?: string;
+  issuingAuthority?: string | null;
   /** Types MIME acceptés pour ce type de pièce. */
   acceptedMime: string[];
   /** Taille maximale acceptée, en octets. */

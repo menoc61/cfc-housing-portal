@@ -126,9 +126,18 @@ export async function signupAction(input: SignupInput): Promise<SignupResult> {
     return { ok: false, error: "Session requise." };
   }
 
+  // Les comptes Auth créés avant le trigger d'acteurs peuvent ne pas avoir
+  // d'identité applicative. Le service role répare cet état avant le profil,
+  // y compris lorsqu'un client reprend une inscription existante.
+  const { error: actorError } = await admin.from("actors").upsert(
+    { id: user.id, actor_type: "citizen" },
+    { onConflict: "id", ignoreDuplicates: true },
+  );
+  if (actorError) return { ok: false, error: "Votre compte est ouvert, mais son profil citoyen n’a pas pu être initialisé." };
+
   // Le profil citoyen porte l'**identité** ; la profession et l'employeur
   // appartiennent au dossier et viendront au KYC.
-  const { error: profileError } = await supabase.from("citizen_profiles").upsert(
+  const { error: profileError } = await admin.from("citizen_profiles").upsert(
     {
       id: user.id,
       email,

@@ -25,11 +25,23 @@ export type OperationalRegisterRecord = {
   id: string;
   dossierId: string | null;
   dossierCode: string | null;
+  dossierName?: string | null;
+  currentPhase?: string | null;
   status: string;
   occurredAt: string | null;
   fields: OperationalRegisterField[];
+  letterId?: string | null;
+  letterDocumentId?: string | null;
+  letterViewedAt?: string | null;
+  letterAcceptedAt?: string | null;
 };
 
 export type OperationalRegisterResult =
   | { ok: true; records: OperationalRegisterRecord[] }
   | { ok: false; error: string };
+
+export type DisbursementPermissions = {
+  canCreate: boolean;
+  canValidate: boolean;
+  canSend: boolean;
+};
